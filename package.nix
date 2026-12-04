@@ -26,10 +26,42 @@
   mako-fg ? callPackage ./mako-fg.nix { },
   withMakoFg ? clangStdenv.hostPlatform.isx86_64,
   withLayer32 ? clangStdenv.hostPlatform.isx86_64,
+  withShaders ? clangStdenv.hostPlatform.isx86_64,
   layers32Only ? false,
 }:
 let
   tag = "render-v5.5.0";
+  version = lib.removePrefix "render-v" tag;
+  src = fetchFromGitHub {
+    owner = "eugeniosegala";
+    repo = "MAKO";
+    inherit tag;
+    nativeBuildInputs = [ jq ];
+    postFetch = ''
+      pin=$out/engine/vkbasalt-release.json
+      repository=$(jq -er .repository "$pin")
+      commit=$(jq -er .source_commit "$pin")
+      if [[ ! $repository =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ || ! $commit =~ ^[0-9a-f]{40}$ ]]; then
+        echo "engine/vkbasalt-release.json names repository '$repository' and source_commit '$commit', which are not a GitHub repository and a commit"
+        exit 1
+      fi
+      if [ -e "$out/vkbasalt" ]; then
+        echo "MAKO now has vkbasalt at its root, where this source puts the vkBasalt fork its pin names"
+        exit 1
+      fi
+      curl --fail --silent --show-error --location --retry 3 --output "$TMPDIR/vkbasalt.tar.gz" "https://github.com/$repository/archive/$commit.tar.gz"
+      mkdir "$out/vkbasalt"
+      tar -xzf "$TMPDIR/vkbasalt.tar.gz" -C "$out/vkbasalt" --strip-components=1
+    '';
+    hash = "sha256-7FDFTKG4DdT4jFs8735KSQ+drmS9oJuTCgeoilG5tVA=";
+  };
+  vkbasaltArguments = {
+    inherit vulkan-headers;
+    makoSource = src;
+    makoVersion = version;
+  };
+  vkbasalt = callPackage ./vkbasalt-mako.nix vkbasaltArguments;
+  vkbasalt32 = pkgsi686Linux.callPackage ./vkbasalt-mako.nix vkbasaltArguments;
   librariesOpenedByName = [
     libx11
     libxcb
@@ -51,6 +83,7 @@ let
     layers32Only = true;
     withLayer32 = false;
     withMakoFg = false;
+    withShaders = false;
   };
   manifestDirectoriesOfLayers32 = [
     "share/vulkan/implicit_layer.d"
@@ -91,9 +124,21 @@ let
     "bin/mako-installer" = "mako-installer installs into and removes from the home directory";
     "share/applications/io.github.eugeniosegala.mako.uninstaller.desktop" =
       "its entry starts mako-installer --uninstall";
-    "*/vkbasalt/*" = "the package carries no build of upstream's vkBasalt";
-    "*/vkbasalt.d/*" = "the package carries no build of upstream's vkBasalt";
   }
+  // (
+    if withShaders then
+      {
+        "share/doc/mako-render/vkbasalt/SOURCE" =
+          "the fork's release script writes it into its archive from git; the package builds the commit MAKO-PIN.json names from source and has no archive";
+      }
+    else
+      {
+        "*/vkbasalt/*" =
+          "mako-launch turns Shaders on only with a 64-bit and a 32-bit x86 vkBasalt, which exist beside an x86_64-linux package only";
+        "*/vkbasalt.d/*" =
+          "mako-launch turns Shaders on only with a 64-bit and a 32-bit x86 vkBasalt, which exist beside an x86_64-linux package only";
+      }
+  )
   // lib.optionalAttrs (!withLayer32) {
     "lib32/*" = "the 32-bit layers are x86 programs, built beside an x86_64-linux package only";
     "*.x86.json" = "the 32-bit layers are x86 programs, built beside an x86_64-linux package only";
@@ -136,16 +181,11 @@ assert lib.assertMsg (withLayer32 -> clangStdenv.hostPlatform.isx86_64)
 assert lib.assertMsg
   (layers32Only -> clangStdenv.hostPlatform.isi686 && !withLayer32 && !withMakoFg)
   "mako-renderer: layers32Only builds the two layers alone for i686-linux, as the 32-bit half of an x86_64-linux package, and takes neither withLayer32 nor withMakoFg";
+assert lib.assertMsg (withShaders -> clangStdenv.hostPlatform.isx86_64 && !layers32Only)
+  "mako-renderer: mako-launch turns Shaders on only with a 64-bit and a 32-bit x86 vkBasalt, which exist beside an x86_64-linux package only, so withShaders cannot be set on ${clangStdenv.hostPlatform.system}${lib.optionalString layers32Only " or with layers32Only"}";
 clangStdenv.mkDerivation (finalAttrs: {
   pname = if layers32Only then "mako-renderer-layers32" else "mako-renderer";
-  version = lib.removePrefix "render-v" tag;
-
-  src = fetchFromGitHub {
-    owner = "eugeniosegala";
-    repo = "MAKO";
-    inherit tag;
-    hash = "sha256-dMQBmCTVayNeq3ecXwtkKJb53Ns9ps8GLbFy+gOJnUI=";
-  };
+  inherit version src;
 
   postPatch = lib.optionalString (!layers32Only) (
     lib.concatMapStrings (
@@ -166,7 +206,8 @@ clangStdenv.mkDerivation (finalAttrs: {
     cmake
     ninja
   ]
-  ++ lib.optional (!layers32Only) qt6.wrapQtAppsHook;
+  ++ lib.optional (!layers32Only) qt6.wrapQtAppsHook
+  ++ lib.optional withShaders jq;
 
   buildInputs = [
     libx11
@@ -254,6 +295,20 @@ clangStdenv.mkDerivation (finalAttrs: {
     for directory in ${lib.escapeShellArgs manifestDirectoriesOfLayers32}; do
       install -Dm644 -t "$out/$directory" ${layers32}/"$directory"/*.x86.json
     done
+  ''
+  + lib.optionalString withShaders ''
+    install -Dm755 ${vkbasalt}/lib/libvkbasalt.so "$out/lib/vkbasalt/libvkbasalt.so"
+    install -Dm755 ${vkbasalt32}/lib/libvkbasalt.so "$out/lib32/vkbasalt/libvkbasalt.so"
+    install -Dm755 -t "$out/bin" ${vkbasalt}/bin/mako-shader-tool
+    shaders=$out/share/mako-render/vulkan/vkbasalt.d
+    mkdir -p "$shaders"
+    jq '.layer.library_path = "../../../../lib/vkbasalt/libvkbasalt.so"' \
+      ${vkbasalt}/share/vulkan/implicit_layer.d/vkBasalt.x86_64.json >"$shaders/vkBasalt.json"
+    jq '.layer.library_path = "../../../../lib32/vkbasalt/libvkbasalt.so"' \
+      ${vkbasalt32}/share/vulkan/implicit_layer.d/vkBasalt.x86.json >"$shaders/vkBasalt.x86.json"
+    install -Dm644 -t "$out/share/doc/mako-render/vkbasalt" \
+      ${vkbasalt}/share/doc/vkbasalt/LICENSE ${vkbasalt}/share/doc/vkbasalt/RESHade-LICENSE.md
+    install -Dm644 ${src}/engine/vkbasalt-release.json "$out/share/doc/mako-render/vkbasalt/MAKO-PIN.json"
   '';
 
   passthru = lib.optionalAttrs (!layers32Only) {
@@ -265,6 +320,7 @@ clangStdenv.mkDerivation (finalAttrs: {
           upstreamReleaseFilesLeftOut
           withLayer32
           withMakoFg
+          withShaders
           ;
         mako-renderer = finalAttrs.finalPackage;
       }
@@ -279,12 +335,18 @@ clangStdenv.mkDerivation (finalAttrs: {
       MAKO FG or with the Lossless Scaling model, and scales the image with
       MAKO Scaler or LS1. The package holds the two layers, mako-launch,
       mako-cli and the Qt configuration program mako-ui. On x86_64-linux it
-      also holds the prebuilt MAKO FG program and model, unmodified.
+      also holds the layers for 32-bit games, upstream's vkBasalt fork built
+      from source for the Shaders feature, and the prebuilt MAKO FG program
+      and model, unmodified.
     '';
     homepage = "https://github.com/eugeniosegala/MAKO";
     changelog = "https://github.com/eugeniosegala/MAKO/releases/tag/${tag}";
     license = [
       lib.licenses.gpl3Plus
+    ]
+    ++ lib.optionals withShaders [
+      lib.licenses.zlib
+      lib.licenses.bsd3
     ]
     ++ lib.optionals withMakoFg [
       lib.licenses.cc-by-nc-40

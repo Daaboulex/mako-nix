@@ -17,6 +17,7 @@
   vulkan-tools,
   withLayer32,
   withMakoFg,
+  withShaders,
 }:
 let
   releaseFilesLeftOut = lib.concatStringsSep " " (
@@ -44,6 +45,22 @@ let
     "libnvidia-ml.so.1" =
       "NVIDIA's management library comes with NVIDIA's driver and must match the running kernel module";
   };
+  layersDeclared =
+    lib.concatMap (architecture: [
+      "VK_LAYER_MAKO_render:${architecture}"
+      "VK_LAYER_MAKO_spatial_scaling:${architecture}"
+    ]) ([ "64" ] ++ lib.optional withLayer32 "32")
+    ++ lib.optionals withShaders [
+      "VK_LAYER_VKBASALT_post_processing:64"
+      "VK_LAYER_VKBASALT_post_processing:32"
+    ];
+  insertedLayer = ''
+    inserted() {
+      sed -n "s/.*Insert instance layer \"$1\" (\(.*\))\$/\1/p" <<<"$2" | while IFS= read -r path; do
+        realpath -m -- "$path"
+      done
+    }
+  '';
   hostDriverDirectory = "${addDriverRunpath.driverLink}/lib";
   hostDriverDirectory32 = "${pkgsi686Linux.addDriverRunpath.driverLink}/lib";
   hostDriverLibraryReasons = lib.concatStringsSep " " (
@@ -82,9 +99,10 @@ in
             *) echo "$manifest names $named, which is not a library inside this package"; exit 1 ;;
           esac
           [ -f "$library" ] || { echo "$manifest names $named, which does not exist"; exit 1; }
+          entry=$(jq -er '.layer.functions.vkGetInstanceProcAddr // "vkNegotiateLoaderLayerInterfaceVersion"' "$manifest")
           exported=$(nm -D --defined-only "$library")
-          grep -q 'vkNegotiateLoaderLayerInterfaceVersion' <<<"$exported" \
-            || { echo "$library does not export vkNegotiateLoaderLayerInterfaceVersion, so the Vulkan loader cannot use it as a layer"; exit 1; }
+          grep -qw -- "$entry" <<<"$exported" \
+            || { echo "$library does not export $entry, the entry point $manifest gives the Vulkan loader"; exit 1; }
           architecture=$(jq -er '.layer.library_arch' "$manifest")
           class=$(od -An -t u1 -j 4 -N 1 "$library")
           case "$architecture:''${class// /}" in
@@ -93,13 +111,11 @@ in
           esac
           declared="$declared $(jq -er '.layer.name' "$manifest"):$architecture"
         done
-        for layer in VK_LAYER_MAKO_render VK_LAYER_MAKO_spatial_scaling; do
-          for architecture in 64 ${lib.optionalString withLayer32 "32"}; do
-            case " $declared " in
-              *" $layer:$architecture "*) ;;
-              *) echo "no installed manifest declares $layer for $architecture-bit programs (found:$declared)"; exit 1 ;;
-            esac
-          done
+        for wanted in ${toString layersDeclared}; do
+          case " $declared " in
+            *" $wanted "*) ;;
+            *) echo "no installed manifest declares ''${wanted%:*} for ''${wanted##*:}-bit programs (found:$declared)"; exit 1 ;;
+          esac
         done
         touch "$out"
       '';
@@ -324,6 +340,27 @@ in
         touch "$out"
       '';
 }
+// lib.optionalAttrs withShaders {
+  shaders-through-mako-launch =
+    runCommand "mako-renderer-shaders-through-mako-launch" { nativeBuildInputs = [ vulkan-tools ]; }
+      ''
+        ${softwareVulkan}
+        export VK_LOADER_DEBUG=layer
+        ${insertedLayer}
+        library=${mako-renderer}/lib/libmako-render.so
+        shader=${mako-renderer}/lib/vkbasalt/libvkbasalt.so
+
+        plain=$(${mako-renderer}/bin/mako-launch vulkaninfo --summary 2>&1)
+        [ -z "$(inserted VK_LAYER_VKBASALT_post_processing "$plain")" ] \
+          || { echo "$plain"; echo "mako-launch put vkBasalt into an instance without ENABLE_VKBASALT=1"; exit 1; }
+        shaded=$(ENABLE_VKBASALT=1 ${mako-renderer}/bin/mako-launch vulkaninfo --summary 2>&1)
+        [ "$(inserted VK_LAYER_VKBASALT_post_processing "$shaded")" = "$shader" ] \
+          || { echo "$shaded"; echo "with ENABLE_VKBASALT=1 mako-launch did not make the Vulkan loader load $shader from its private manifest directory"; exit 1; }
+        [ "$(inserted VK_LAYER_MAKO_render "$shaded")" = "$library" ] \
+          || { echo "$shaded"; echo "with ENABLE_VKBASALT=1 mako-launch left $library out of the instance"; exit 1; }
+        touch "$out"
+      '';
+}
 // lib.optionalAttrs withLayer32 {
   loader-loads-32-bit-layers =
     pkgsi686Linux.runCommandCC "mako-renderer-loader-loads-32-bit-layers"
@@ -343,27 +380,34 @@ in
         class=$(od -An -t u1 -j 4 -N 1 create-instance)
         [ "''${class// /}" = 1 ] || { echo "the program built to load the 32-bit layers is not a 32-bit program"; exit 1; }
         library=${mako-renderer}/lib32/libmako-render.so
-        inserted() {
-          sed -n 's/.*Insert instance layer "VK_LAYER_MAKO_render" (\(.*\))$/\1/p' <<<"$1" | while IFS= read -r path; do
-            realpath -m -- "$path"
-          done
-        }
+        ${insertedLayer}
 
         export XDG_DATA_DIRS=${mako-renderer}/share
         asked=$(ENABLE_MAKO=1 ./create-instance 2>&1) \
           || { echo "$asked"; echo "with ENABLE_MAKO=1 a 32-bit program could not create a Vulkan instance"; exit 1; }
-        [ "$(inserted "$asked")" = "$library" ] \
+        [ "$(inserted VK_LAYER_MAKO_render "$asked")" = "$library" ] \
           || { echo "$asked"; echo "with ENABLE_MAKO=1 the 32-bit Vulkan loader did not load $library from the public manifest directory"; exit 1; }
         unasked=$(./create-instance 2>&1) \
           || { echo "$unasked"; echo "a 32-bit program could not create a Vulkan instance"; exit 1; }
-        [ -z "$(inserted "$unasked")" ] \
+        [ -z "$(inserted VK_LAYER_MAKO_render "$unasked")" ] \
           || { echo "$unasked"; echo "the 32-bit Vulkan loader put VK_LAYER_MAKO_render into an instance without ENABLE_MAKO=1"; exit 1; }
 
         unset XDG_DATA_DIRS
         launched=$(${mako-renderer}/bin/mako-launch ./create-instance 2>&1) \
           || { echo "$launched"; echo "a 32-bit program started by mako-launch could not create a Vulkan instance"; exit 1; }
-        [ "$(inserted "$launched")" = "$library" ] \
+        [ "$(inserted VK_LAYER_MAKO_render "$launched")" = "$library" ] \
           || { echo "$launched"; echo "mako-launch did not make the 32-bit Vulkan loader load $library from its private manifest directory"; exit 1; }
+        ${lib.optionalString withShaders ''
+          shader=${mako-renderer}/lib32/vkbasalt/libvkbasalt.so
+          [ -z "$(inserted VK_LAYER_VKBASALT_post_processing "$launched")" ] \
+            || { echo "$launched"; echo "mako-launch put vkBasalt into a 32-bit instance without ENABLE_VKBASALT=1"; exit 1; }
+          shaded=$(ENABLE_VKBASALT=1 ${mako-renderer}/bin/mako-launch ./create-instance 2>&1) \
+            || { echo "$shaded"; echo "with ENABLE_VKBASALT=1 a 32-bit program started by mako-launch could not create a Vulkan instance"; exit 1; }
+          [ "$(inserted VK_LAYER_VKBASALT_post_processing "$shaded")" = "$shader" ] \
+            || { echo "$shaded"; echo "with ENABLE_VKBASALT=1 mako-launch did not make the 32-bit Vulkan loader load $shader"; exit 1; }
+          [ "$(inserted VK_LAYER_MAKO_render "$shaded")" = "$library" ] \
+            || { echo "$shaded"; echo "with ENABLE_VKBASALT=1 mako-launch left $library out of the 32-bit instance"; exit 1; }
+        ''}
         touch "$out"
       '';
 }
