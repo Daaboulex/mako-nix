@@ -135,12 +135,19 @@ parameters, beside `mako-ui`. `mako-launch` adds that directory and the layer
 to the chain for one game when `ENABLE_VKBASALT=1` is set, and only when the
 64-bit and the 32-bit library and manifest are all there.
 
-This package builds the fork from source at that commit instead, once from
-the 64-bit and once from the i686 package set, and runs its tests as the
-fork's release script does. The files land where upstream stages them, so
-`mako-launch` and `mako-ui` find them unchanged; nothing of it reaches the
-public layer directories. On `aarch64-linux` there is no 32-bit x86 build, so
-`mako-launch` would not turn Shaders on and the fork is not built there.
+This package builds the fork from source at that commit instead, from the
+package set of the system and, beside the 32-bit layers, from the i686 one,
+and runs its tests as the fork's release script does. The files land where
+upstream stages them, so `mako-launch` and `mako-ui` find them unchanged;
+nothing of it reaches the public layer directories.
+
+Upstream's `mako-launch` turns Shaders on only when the 64-bit and the
+32-bit vkBasalt are both installed, a condition that only reflects what
+upstream ships: an installation without 32-bit layers, as on
+`aarch64-linux`, could never use them. The temporary fix
+`vkbasalt-without-32-bit-layer` requires the 32-bit pair only where a 32-bit
+Renderer layer or part of a 32-bit vkBasalt is installed, so a 32-bit game
+never gets an explicit layer list naming a vkBasalt it cannot load.
 
 The fork is fetched inside the Renderer's source, at the commit the
 Renderer's own pin names, into `vkbasalt/` beside upstream's tree. The

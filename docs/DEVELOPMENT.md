@@ -34,7 +34,7 @@ come from the packaging standard, and travel with the package as
 | `mako-fg-host-starts` | `mako-fg-host`, started the way the Renderer starts it, answers in the Renderer's protocol and finds a Vulkan device |
 | `mako-fg-host-starts-for-32-bit-games` | The Renderer's own MAKO FG code, from the 32-bit layer build and run in a 32-bit program, starts `mako-fg-host`, which answers and lists a Vulkan device |
 
-The four MAKO FG checks, `loader-loads-32-bit-layers` and `shaders-through-mako-launch` exist on `x86_64-linux` only.
+The four MAKO FG checks and `loader-loads-32-bit-layers` exist on `x86_64-linux` only.
 
 `libraries-opened-by-name` does not look for `librenderdoc.so` or
 `libvkbasalt.so`: the Renderer only asks whether a debugger or vkBasalt already
