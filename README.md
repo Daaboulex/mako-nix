@@ -112,9 +112,6 @@ explains every setting.
 
 ## Known limits
 
-- MAKO FG starts for a 32-bit game only where `/lib64/ld-linux-x86-64.so.2`
-  exists, as in Steam's runtime or with nix-ld. Elsewhere such a game needs
-  the Lossless Scaling model for frame generation.
 - On `aarch64-linux` there are no 32-bit layers.
 - On `aarch64-linux` there is no MAKO FG. Frame generation there needs the
   Lossless Scaling model.

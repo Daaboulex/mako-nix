@@ -29,6 +29,8 @@
   withLayer32 ? clangStdenv.hostPlatform.isx86_64,
   withShaders ? clangStdenv.hostPlatform.isx86_64,
   layers32Only ? false,
+  sourcePatches ? [ ],
+  makoFgHostLauncher ? null,
 }:
 let
   tag = "render-v5.5.0";
@@ -80,11 +82,24 @@ let
     "bin/mako-ui"
   ];
   layers32 = pkgsi686Linux.callPackage ./package.nix {
-    inherit vulkan-headers;
+    inherit sourcePatches vulkan-headers;
     layers32Only = true;
     withLayer32 = false;
     withMakoFg = false;
     withShaders = false;
+    makoFgHostLauncher =
+      if withMakoFg then
+        {
+          linker = clangStdenv.cc.bintools.dynamicLinker;
+          libraryPath = "${
+            lib.makeLibraryPath [
+              clangStdenv.cc.libc
+              vulkan-loader
+            ]
+          }:${addDriverRunpath.driverLink}/lib";
+        }
+      else
+        null;
   };
   manifestDirectoriesOfLayers32 = [
     "share/vulkan/implicit_layer.d"
@@ -188,6 +203,8 @@ clangStdenv.mkDerivation (finalAttrs: {
   pname = if layers32Only then "mako-renderer-layers32" else "mako-renderer";
   inherit version src;
 
+  patches = sourcePatches;
+
   postPatch = lib.optionalString (!layers32Only) (
     lib.concatMapStrings (
       script:
@@ -239,6 +256,10 @@ clangStdenv.mkDerivation (finalAttrs: {
         (lib.cmakeFeature "MAKO_LAYER_MANIFEST_SUFFIX" ".x86")
         (lib.cmakeFeature "MAKO_LAYER_LIBRARY_PATH" "../../../lib32/libmako-render.so")
         (lib.cmakeFeature "MAKO_SCALING_LAYER_LIBRARY_PATH" "../../../lib32/libmako-render-scaling.so")
+      ]
+      ++ lib.optionals (makoFgHostLauncher != null) [
+        (lib.cmakeFeature "MAKO_FG_HOST_LINKER" makoFgHostLauncher.linker)
+        (lib.cmakeFeature "MAKO_FG_HOST_LIBRARY_PATH" makoFgHostLauncher.libraryPath)
       ]
     else
       [
