@@ -67,6 +67,17 @@ the pinned headers through upstream's own option. Qt brings nixpkgs' headers
 into the build as well, which is why the option is used and the headers are
 not a plain build input: as a build input they would be searched after Qt's.
 
+## Upstream's tests
+
+The build runs upstream's CTest suite, as upstream's own CI runs it on a
+machine without a GPU: most of it tests the Renderer's own code against
+fakes, and the rest checks upstream's scripts and generated files. It runs
+one test at a time, as upstream's CI does. A test that starts a program at a
+fixed system path, which the build sandbox does not have, is left out and
+named with that path in `upstreamTestsThatCannotRunInTheSandbox` in
+[package.nix](../package.nix); the build fails when upstream no longer
+registers a test named there.
+
 ## 32-bit games
 
 Upstream also ships 32-bit layers. This package builds for the host system
