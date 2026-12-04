@@ -1,6 +1,7 @@
 {
   lib,
   addDriverRunpath,
+  cacert,
   callPackage,
   clangStdenv,
   cmake,
@@ -49,7 +50,7 @@ let
         echo "MAKO now has vkbasalt at its root, where this source puts the vkBasalt fork its pin names"
         exit 1
       fi
-      curl --fail --silent --show-error --location --retry 3 --output "$TMPDIR/vkbasalt.tar.gz" "https://github.com/$repository/archive/$commit.tar.gz"
+      curl --fail --silent --show-error --location --retry 3 --cacert ${cacert}/etc/ssl/certs/ca-bundle.crt --output "$TMPDIR/vkbasalt.tar.gz" "https://github.com/$repository/archive/$commit.tar.gz"
       mkdir "$out/vkbasalt"
       tar -xzf "$TMPDIR/vkbasalt.tar.gz" -C "$out/vkbasalt" --strip-components=1
     '';
