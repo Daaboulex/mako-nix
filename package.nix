@@ -5,12 +5,15 @@
   clangStdenv,
   cmake,
   coreutils,
+  dejavu_fonts,
   fetchFromGitHub,
   gawk,
   gnugrep,
   gnused,
+  jq,
   libx11,
   libxcb,
+  makeFontsConf,
   ninja,
   python3,
   qt6,
@@ -84,6 +87,28 @@ let
     "share/mako-render/mako_remote_play/libmako-remote-play-sdr.so" =
       "upstream builds the native Remote Play helper for x86_64 only";
   };
+  upstreamTestsThatCannotRunInTheSandbox =
+    let
+      writesEnvScripts = "it writes and runs scripts that start with #!/usr/bin/env, which the build sandbox does not have";
+    in
+    {
+      arch-package-contract = writesEnvScripts;
+      mako-gym-bridge-contract = writesEnvScripts;
+      remote-play-command = "it runs /usr/bin/python3, which the build sandbox does not have";
+      standalone-flatpak-installer = writesEnvScripts;
+      standalone-installer = writesEnvScripts;
+      standalone-launcher = writesEnvScripts;
+      standalone-mangohud = "it starts /usr/bin/env and /usr/bin/true through mako-launch, which the build sandbox does not have";
+      steamos-build-tools = "it runs /bin/bash, which the build sandbox does not have";
+      ui-backend-contract = "it runs /bin/bash with PATH=/usr/bin:/bin, which the build sandbox does not have";
+    }
+    // lib.optionalAttrs clangStdenv.hostPlatform.isx86_64 {
+      backend-fg-host = "on x86_64 it copies /lib64/ld-linux-x86-64.so.2, which the build sandbox does not have";
+      backend-fg-host-game-tls = "on x86_64 it copies /lib64/ld-linux-x86-64.so.2, which the build sandbox does not have";
+    };
+  upstreamTestsLeftOut = lib.concatStringsSep "|" (
+    lib.attrNames upstreamTestsThatCannotRunInTheSandbox
+  );
 in
 assert lib.assertMsg (withMakoFg -> clangStdenv.hostPlatform.isx86_64)
   "mako-renderer: MAKO FG is published as an x86_64 program only, so withMakoFg cannot be set on ${clangStdenv.hostPlatform.system}";
@@ -129,7 +154,7 @@ clangStdenv.mkDerivation (finalAttrs: {
   cmakeDir = "../engine";
 
   cmakeFlags = [
-    (lib.cmakeBool "BUILD_TESTING" false)
+    (lib.cmakeBool "BUILD_TESTING" finalAttrs.doCheck)
     (lib.cmakeBool "MAKO_BUILD_UI" true)
     (lib.cmakeBool "MAKO_INSTALL_XDG_FILES" true)
     (lib.cmakeBool "MAKO_REQUIRE_NATIVE_PACKAGE_HEADERS" true)
@@ -145,6 +170,31 @@ clangStdenv.mkDerivation (finalAttrs: {
   stripExclude = [ "lib/mako-fg/*" ];
 
   dontWrapQtApps = true;
+
+  doCheck = clangStdenv.buildPlatform.canExecute clangStdenv.hostPlatform;
+
+  nativeCheckInputs = [ jq ];
+
+  preCheck = ''
+    export HOME="$TMPDIR/home" XDG_RUNTIME_DIR="$TMPDIR/runtime"
+    mkdir -p "$HOME" "$XDG_RUNTIME_DIR"
+    chmod 700 "$XDG_RUNTIME_DIR"
+    export QT_QPA_PLATFORM=offscreen
+    export QT_PLUGIN_PATH=${qt6.qtbase}/${qt6.qtbase.qtPluginPrefix}
+    export QML_IMPORT_PATH=${qt6.qtdeclarative}/${qt6.qtbase.qtQmlPrefix}
+    export FONTCONFIG_FILE=${makeFontsConf { fontDirectories = [ dejavu_fonts ]; }}
+    registered=$(ctest --show-only=json-v1 | jq -r '.tests[].name')
+    for name in ${lib.escapeShellArgs (lib.attrNames upstreamTestsThatCannotRunInTheSandbox)}; do
+      grep -qxF "$name" <<<"$registered" \
+        || { echo "upstreamTestsThatCannotRunInTheSandbox names $name, which upstream's CTest no longer registers"; exit 1; }
+    done
+  '';
+
+  checkPhase = ''
+    runHook preCheck
+    ctest --output-on-failure --parallel 1 --exclude-regex '^(${upstreamTestsLeftOut})$'
+    runHook postCheck
+  '';
 
   postInstall = ''
     rm "$out/bin/mako-installer" "$out/share/applications/io.github.eugeniosegala.mako.uninstaller.desktop"
