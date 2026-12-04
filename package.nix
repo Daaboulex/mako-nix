@@ -4,7 +4,11 @@
   callPackage,
   clangStdenv,
   cmake,
+  coreutils,
   fetchFromGitHub,
+  gawk,
+  gnugrep,
+  gnused,
   libx11,
   libxcb,
   ninja,
@@ -33,6 +37,36 @@ let
     "bin/mako-cli"
     "bin/mako-ui"
   ];
+  installedScripts = {
+    mako-diagnostics = {
+      source = "scripts/mako-diagnostics";
+      commandsFromTheStore = {
+        "cat <<'EOF'" = "${coreutils}/bin/cat <<'EOF'";
+        "awk -v renderer=" = "${gawk}/bin/awk -v renderer=";
+        "grep -a" = "${gnugrep}/bin/grep -a";
+        "tail -n " = "${coreutils}/bin/tail -n ";
+        "| sed -n " = "| ${gnused}/bin/sed -n ";
+      };
+    };
+    mako-launch = {
+      source = "engine/scripts/mako-launch";
+      commandsFromTheStore = {
+        "python3 - \"$1\"" = "${python3.interpreter} - \"$1\"";
+        "cat <<'EOF'" = "${coreutils}/bin/cat <<'EOF'";
+        "dirname -- " = "${coreutils}/bin/dirname -- ";
+        "stat -Lc " = "${coreutils}/bin/stat -Lc ";
+        "LC_ALL=C awk '" = "LC_ALL=C ${gawk}/bin/awk '";
+      };
+    };
+    mako-remote-play = {
+      source = "engine/scripts/mako-remote-play";
+      commandsFromTheStore = { };
+    };
+    mako-vrr-lease = {
+      source = "engine/scripts/mako-vrr-lease";
+      commandsFromTheStore = { };
+    };
+  };
 in
 assert lib.assertMsg (withMakoFg -> clangStdenv.hostPlatform.isx86_64)
   "mako-renderer: MAKO FG is published as an x86_64 program only, so withMakoFg cannot be set on ${clangStdenv.hostPlatform.system}";
@@ -47,10 +81,18 @@ clangStdenv.mkDerivation (finalAttrs: {
     hash = "sha256-dMQBmCTVayNeq3ecXwtkKJb53Ns9ps8GLbFy+gOJnUI=";
   };
 
-  postPatch = ''
-    substituteInPlace engine/scripts/mako-launch \
-      --replace-fail 'python3 - "$1"' '${python3.interpreter} - "$1"'
-  '';
+  postPatch = lib.concatMapStrings (
+    script:
+    lib.optionalString (script.commandsFromTheStore != { }) ''
+      substituteInPlace ${script.source} ${
+        lib.concatStringsSep " " (
+          lib.mapAttrsToList (
+            upstream: pinned: "--replace-fail ${lib.escapeShellArg upstream} ${lib.escapeShellArg pinned}"
+          ) script.commandsFromTheStore
+        )
+      }
+    ''
+  ) (lib.attrValues installedScripts);
 
   nativeBuildInputs = [
     cmake
@@ -100,7 +142,11 @@ clangStdenv.mkDerivation (finalAttrs: {
 
   passthru.tests = lib.filterAttrs (_: lib.isDerivation) (
     callPackage ./tests.nix {
-      inherit mako-fg python3 withMakoFg;
+      inherit
+        installedScripts
+        mako-fg
+        withMakoFg
+        ;
       mako-renderer = finalAttrs.finalPackage;
     }
   );

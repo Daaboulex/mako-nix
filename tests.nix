@@ -2,18 +2,25 @@
   lib,
   addDriverRunpath,
   binutils,
+  coreutils,
+  installedScripts,
   jq,
   mako-fg,
   mako-renderer,
   mesa,
   patchelf,
-  python3,
   runCommand,
   runCommandCC,
+  stdenv,
   vulkan-tools,
   withMakoFg,
 }:
 let
+  scriptSources = lib.concatStringsSep " " (
+    lib.mapAttrsToList (
+      name: script: "[${lib.escapeShellArg name}]=${lib.escapeShellArg script.source}"
+    ) installedScripts
+  );
   softwareVulkan = ''
     export HOME="$TMPDIR/home" XDG_RUNTIME_DIR="$TMPDIR/runtime"
     mkdir -p "$HOME" "$XDG_RUNTIME_DIR"
@@ -76,27 +83,99 @@ in
         touch "$out"
       '';
 
-  launcher-as-upstream = runCommand "mako-renderer-launcher-as-upstream" { } ''
-    shipped=$(tail -n +2 ${mako-renderer.src}/engine/scripts/mako-launch)
-    installed=$(tail -n +2 ${mako-renderer}/bin/mako-launch)
-    interpreter=${python3.interpreter}
-    [ -n "$shipped" ] || { echo "upstream's mako-launch is empty, so this check reads the wrong file"; exit 1; }
-    [ "$shipped" = "''${installed//"$interpreter"/python3}" ] \
-      || { echo "bin/mako-launch differs from upstream's engine/scripts/mako-launch below its interpreter line in more than $interpreter for python3"; exit 1; }
+  scripts-as-upstream = runCommand "mako-renderer-scripts-as-upstream" { } ''
+    declare -A sources=(${scriptSources})
+    for installed in ${mako-renderer}/bin/*; do
+      [ "$(head -c 2 "$installed")" = "#!" ] || continue
+      name=''${installed##*/}
+      [ ! -e "${mako-renderer}/bin/.$name-wrapped" ] || continue
+      [ -n "''${sources[$name]:-}" ] \
+        || { echo "bin/$name is a script that installedScripts in package.nix does not name, so nothing here checks its interpreter or the commands it runs"; exit 1; }
+    done
+    ${lib.concatStrings (
+      lib.mapAttrsToList (name: script: ''
+        installed=${mako-renderer}/bin/${name}
+        [ -f "$installed" ] || { echo "upstream's ${script.source} is not installed as bin/${name}"; exit 1; }
+        read -r interpreter _ < <(head -n 1 "$installed")
+        interpreter=''${interpreter#\#!}
+        case "$interpreter" in
+          ${builtins.storeDir}/*) ;;
+          *) echo "bin/${name} starts with #!$interpreter, which is not a program in the store"; exit 1 ;;
+        esac
+        [ -x "$interpreter" ] || { echo "bin/${name} names $interpreter as its interpreter, which is not an executable file"; exit 1; }
+        shipped=$(tail -n +2 ${mako-renderer.src}/${script.source})
+        [ -n "$shipped" ] || { echo "upstream's ${script.source} is empty, so this check reads the wrong file"; exit 1; }
+        body=$(tail -n +2 "$installed")
+        ${lib.concatStrings (
+          lib.mapAttrsToList (upstream: pinned: ''
+            body=''${body//${lib.escapeShellArg pinned}/${lib.escapeShellArg upstream}}
+          '') script.commandsFromTheStore
+        )}
+        [ "$shipped" = "$body" ] \
+          || { echo "bin/${name} differs from upstream's ${script.source} below its interpreter line in more than the store paths of the commands installedScripts names"; exit 1; }
+      '') installedScripts
+    )}
     touch "$out"
   '';
 
-  launcher-without-python-on-path = runCommand "mako-renderer-launcher-without-python-on-path" { } ''
-    if found=$(command -v python3); then
-      echo "python3 is on this check's PATH at $found, so the check cannot see mako-launch look for it there"
-      exit 1
-    fi
-    answer=$(${mako-renderer}/bin/mako-launch --check-mangohud 2>&1) \
-      || { echo "$answer"; echo "with no python3 on PATH, mako-launch --check-mangohud failed"; exit 1; }
-    grep -q '"available"' <<<"$answer" \
-      || { echo "$answer"; echo "mako-launch --check-mangohud did not say whether MangoHud is available"; exit 1; }
-    touch "$out"
-  '';
+  scripts-without-path =
+    runCommand "mako-renderer-scripts-without-path" { nativeBuildInputs = [ jq ]; }
+      ''
+        export HOME="$TMPDIR/home" XDG_RUNTIME_DIR="$TMPDIR/runtime"
+        mkdir -p "$HOME" "$XDG_RUNTIME_DIR" "$TMPDIR/empty"
+        chmod 700 "$HOME" "$XDG_RUNTIME_DIR"
+        without_path() { PATH="$TMPDIR/empty" "$@"; }
+        bin=${mako-renderer}/bin
+
+        answer=$(without_path "$bin/mako-launch" --check-mangohud 2>&1) \
+          || { echo "$answer"; echo "with nothing on PATH, mako-launch --check-mangohud failed"; exit 1; }
+        grep -q '"available"' <<<"$answer" \
+          || { echo "$answer"; echo "mako-launch --check-mangohud did not say whether MangoHud is available"; exit 1; }
+        answer=$(without_path "$bin/mako-launch" --help 2>&1) \
+          || { echo "$answer"; echo "with nothing on PATH, mako-launch --help failed"; exit 1; }
+        grep -q '^Usage: mako-launch' <<<"$answer" \
+          || { echo "$answer"; echo "with nothing on PATH, mako-launch --help printed no usage"; exit 1; }
+        answer=$(without_path "$bin/mako-launch" ${coreutils}/bin/printenv ENABLE_MAKO 2>&1) \
+          || { echo "$answer"; echo "with nothing on PATH, mako-launch did not start its command"; exit 1; }
+        [ "$answer" = 1 ] \
+          || { echo "$answer"; echo "with nothing on PATH, mako-launch started its command without ENABLE_MAKO=1"; exit 1; }
+        ${lib.optionalString stdenv.hostPlatform.isx86_64 ''
+          layers=$TMPDIR/data/vulkan/implicit_layer.d
+          mkdir -p "$layers"
+          touch "$TMPDIR/libMangoHud.so"
+          jq -n --arg library "$TMPDIR/libMangoHud.so" '{file_format_version: "1.0.0", layer: {
+            name: "VK_LAYER_MANGOHUD_overlay_x86_64", type: "GLOBAL", library_path: $library,
+            enable_environment: {MANGOHUD: "1"}, disable_environment: {DISABLE_MANGOHUD: "1"}}}' \
+            >"$layers/MangoHud.x86_64.json"
+          echo "fps_limit=60" >"$TMPDIR/MangoHud.conf"
+          answer=$(XDG_DATA_DIRS="$TMPDIR/data" MANGOHUD=1 MANGOHUD_CONFIGFILE="$TMPDIR/MangoHud.conf" \
+            without_path "$bin/mako-launch" ${coreutils}/bin/true 2>&1) \
+            || { echo "$answer"; echo "with nothing on PATH, mako-launch with MangoHud failed"; exit 1; }
+          grep -q 'MangoHud fps_limit is set' <<<"$answer" \
+            || { echo "$answer"; echo "with nothing on PATH, mako-launch did not read the fps_limit of MANGOHUD_CONFIGFILE"; exit 1; }
+        ''}
+
+        log=$TMPDIR/present-diagnostics.log
+        printf '%s\n' \
+          'MAKO Renderer: present diagnostics: operation=launch-environment pid=1 proton_log=0' \
+          'MAKO Renderer: render layer active; check' >"$log"
+        answer=$(without_path "$bin/mako-diagnostics" --log "$log" all 2>&1) \
+          || { echo "$answer"; echo "with nothing on PATH, mako-diagnostics failed"; exit 1; }
+        grep -qF 'MAKO Renderer: render layer active; check' <<<"$answer" \
+          || { echo "$answer"; echo "with nothing on PATH, mako-diagnostics left out a line of its log"; exit 1; }
+
+        answer=$(without_path "$bin/mako-vrr-lease" 1 1 1 1 1 2>&1) \
+          || { echo "$answer"; echo "with nothing on PATH, mako-vrr-lease failed"; exit 1; }
+        grep -q 'decision=gamescope-display-unavailable' <<<"$answer" \
+          || { echo "$answer"; echo "with nothing on PATH, mako-vrr-lease did not decide"; exit 1; }
+
+        status=0
+        answer=$(without_path "$bin/mako-remote-play" status 2>"$TMPDIR/remote-play.err") || status=$?
+        [ "$status" -le 1 ] || { cat "$TMPDIR/remote-play.err"; echo "with nothing on PATH, mako-remote-play status exited $status"; exit 1; }
+        [ "$(jq -r 'has("success")' <<<"$answer")" = true ] \
+          || { echo "$answer"; cat "$TMPDIR/remote-play.err"; echo "with nothing on PATH, mako-remote-play status printed no status"; exit 1; }
+        touch "$out"
+      '';
 
   loader-loads-layers =
     runCommand "mako-renderer-loader-loads-layers" { nativeBuildInputs = [ vulkan-tools ]; }
