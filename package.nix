@@ -9,13 +9,16 @@
   dejavu_fonts,
   fetchFromGitHub,
   gawk,
+  gitMinimal,
   gnugrep,
   gnused,
   jq,
+  bash,
   libx11,
   libxcb,
   makeFontsConf,
   ninja,
+  nodejs,
   pkgsi686Linux,
   python3,
   qt6,
@@ -196,28 +199,52 @@ let
     "share/mako-render/mako_remote_play/libmako-remote-play-sdr.so" =
       "upstream builds the native Remote Play helper for x86_64 only";
   };
-  upstreamTestsThatCannotRunInTheSandbox =
-    let
-      writesEnvScripts = "it writes and runs scripts that start with #!/usr/bin/env, which the build sandbox does not have";
-    in
-    {
-      arch-package-contract = writesEnvScripts;
-      mako-gym-bridge-contract = writesEnvScripts;
-      remote-play-command = "it runs /usr/bin/python3, which the build sandbox does not have";
-      standalone-flatpak-installer = writesEnvScripts;
-      standalone-installer = writesEnvScripts;
-      standalone-launcher = writesEnvScripts;
-      standalone-mangohud = "it starts /usr/bin/env and /usr/bin/true through mako-launch, which the build sandbox does not have";
-      steamos-build-tools = "it runs /bin/bash, which the build sandbox does not have";
-      ui-backend-contract = "it runs /bin/bash with PATH=/usr/bin:/bin, which the build sandbox does not have";
-    }
-    // lib.optionalAttrs clangStdenv.hostPlatform.isx86_64 {
-      backend-fg-host = "on x86_64 it copies /lib64/ld-linux-x86-64.so.2, which the build sandbox does not have";
-      backend-fg-host-game-tls = "on x86_64 it copies /lib64/ld-linux-x86-64.so.2, which the build sandbox does not have";
-    };
-  upstreamTestsLeftOut = lib.concatStringsSep "|" (
-    lib.attrNames upstreamTestsThatCannotRunInTheSandbox
+  upstreamTestsNotRun = {
+    arch-package-contract = "run with its paths rewritten, it stops where it pipes the listing of tar -tf into a grep that quits at its first match: under pipefail tar then fails writing the rest, and so does the pipeline";
+  }
+  // (
+    if clangStdenv.hostPlatform.isx86_64 then
+      let
+        startsOnTheSystemLinker = "its first assertion, in gameLinkers, needs the test program itself to run on /lib64/ld-linux-x86-64.so.2, the linker the Renderer compares a game's with; a program built here runs on the store's linker, so the Renderer starts mako-fg-host through that linker, as designed, and the assertion fails whatever path the test is given";
+      in
+      {
+        backend-fg-host = startsOnTheSystemLinker;
+        backend-fg-host-game-tls = startsOnTheSystemLinker;
+      }
+    else
+      {
+        remote-play-command = "run with its paths rewritten, it fails with \"Native x86_64 Steam streaming client is unavailable\": Remote Play takes only an x86_64 Steam client, and the test installs the build's Python, here an aarch64 program, as that client";
+        standalone-mangohud = "run with its paths rewritten, it fails with {'available': False}: mako-launch looks for MangoHud manifests only when platform.machine() is x86_64, and the test expects them found";
+      }
   );
+  upstreamTestsNotRunPattern = lib.concatStringsSep "|" (lib.attrNames upstreamTestsNotRun);
+  upstreamTestFixturesFromTheStore = {
+    "engine/scripts/test-mako-launch.sh"."#!/usr/bin/env bash" = "#!${bash}/bin/bash";
+    "engine/scripts/test-mako-installer.sh" = {
+      "#!/usr/bin/env bash" = "#!${bash}/bin/bash";
+      "exec /usr/bin/mv" = "exec ${coreutils}/bin/mv";
+    };
+    "engine/scripts/test-mako-flatpak-installer.sh"."#!/usr/bin/env bash" = "#!${bash}/bin/bash";
+    "engine/scripts/test-run-mako-gym.sh"."#!/usr/bin/env bash" = "#!${bash}/bin/bash";
+    "engine/dist/arch/test-package-contract.sh" = {
+      "#!/usr/bin/env bash" = "#!${bash}/bin/bash";
+      "PATH=\"$fake_tools:/usr/bin:/bin\"" = "PATH=\"$fake_tools:$PATH\"";
+    };
+    "engine/scripts/test-mako-launch-mangohud.py" = {
+      "\"PATH\": \"/usr/bin:/bin\"" = "\"PATH\": \"${coreutils}/bin:${bash}/bin\"";
+      "\"/usr/bin/env\"" = "\"${coreutils}/bin/env\"";
+      "\"/usr/bin/true\"" = "\"${coreutils}/bin/true\"";
+      "exec /usr/bin/env" = "exec ${coreutils}/bin/env";
+    };
+    "engine/scripts/test-install-steamos-build-tools.py" = {
+      "#!/bin/bash" = "#!${bash}/bin/bash";
+      "\"/bin/bash\"" = "\"${bash}/bin/bash\"";
+    };
+    "engine/scripts/test-mako-remote-play.py"."Path('/usr/bin/python3')" =
+      "Path('${python3}/bin/python3')";
+    "engine/mako-ui/tests/backend_contract_tests.cpp"."process.start(\"/bin/bash\"" =
+      "process.start(\"${bash}/bin/bash\"";
+  };
 in
 assert lib.assertMsg (withMakoFg -> clangStdenv.hostPlatform.isx86_64)
   "mako-renderer: MAKO FG is published as an x86_64 program only, so withMakoFg cannot be set on ${clangStdenv.hostPlatform.system}";
@@ -307,7 +334,28 @@ clangStdenv.mkDerivation (finalAttrs: {
 
   doCheck = !layers32Only && clangStdenv.buildPlatform.canExecute clangStdenv.hostPlatform;
 
-  nativeCheckInputs = [ jq ];
+  nativeCheckInputs = [
+    jq
+    gitMinimal
+    nodejs
+  ];
+
+  preConfigure = lib.optionalString finalAttrs.doCheck (
+    ''
+      patchShebangs --build engine/scripts engine/dist
+    ''
+    + lib.concatStrings (
+      lib.mapAttrsToList (file: rewrites: ''
+        substituteInPlace ${file} ${
+          lib.concatStringsSep " " (
+            lib.mapAttrsToList (
+              upstream: pinned: "--replace-fail ${lib.escapeShellArg upstream} ${lib.escapeShellArg pinned}"
+            ) rewrites
+          )
+        }
+      '') upstreamTestFixturesFromTheStore
+    )
+  );
 
   preCheck = ''
     export HOME="$TMPDIR/home" XDG_RUNTIME_DIR="$TMPDIR/runtime"
@@ -318,15 +366,15 @@ clangStdenv.mkDerivation (finalAttrs: {
     export QML_IMPORT_PATH=${qt6.qtdeclarative}/${qt6.qtbase.qtQmlPrefix}
     export FONTCONFIG_FILE=${makeFontsConf { fontDirectories = [ dejavu_fonts ]; }}
     registered=$(ctest --show-only=json-v1 | jq -r '.tests[].name')
-    for name in ${lib.escapeShellArgs (lib.attrNames upstreamTestsThatCannotRunInTheSandbox)}; do
+    for name in ${lib.escapeShellArgs (lib.attrNames upstreamTestsNotRun)}; do
       grep -qxF "$name" <<<"$registered" \
-        || { echo "upstreamTestsThatCannotRunInTheSandbox names $name, which upstream's CTest no longer registers"; exit 1; }
+        || { echo "upstreamTestsNotRun names $name, which upstream's CTest no longer registers"; exit 1; }
     done
   '';
 
   checkPhase = ''
     runHook preCheck
-    ctest --output-on-failure --parallel 1 --exclude-regex '^(${upstreamTestsLeftOut})$'
+    ctest --output-on-failure --parallel 1 --exclude-regex '^(${upstreamTestsNotRunPattern})$'
     runHook postCheck
   '';
 

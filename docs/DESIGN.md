@@ -90,11 +90,16 @@ not a plain build input: as a build input they would be searched after Qt's.
 The build runs upstream's CTest suite, as upstream's own CI runs it on a
 machine without a GPU: most of it tests the Renderer's own code against
 fakes, and the rest checks upstream's scripts and generated files. It runs
-one test at a time, as upstream's CI does. A test that starts a program at a
-fixed system path, which the build sandbox does not have, is left out and
-named with that path in `upstreamTestsThatCannotRunInTheSandbox` in
-[package.nix](../package.nix); the build fails when upstream no longer
-registers a test named there.
+one test at a time, as upstream's CI does.
+
+Some tests start programs at fixed system paths the build sandbox does not
+have, `/usr/bin/env`, `/bin/bash`, `/usr/bin/mv` or `/usr/bin/python3`, or
+set `PATH` to `/usr/bin:/bin`. Before configuring, the build rewrites those
+paths in the tests and their fixtures to the store's programs, listed in
+`upstreamTestFixturesFromTheStore` in [package.nix](../package.nix), and
+gives the scripts the tests run store interpreters. A test that still fails
+after that is left out, named in `upstreamTestsNotRun` with how it failed;
+the build fails when upstream no longer registers a test named there.
 
 ## 32-bit games
 
