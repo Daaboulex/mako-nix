@@ -17,13 +17,16 @@ One package, `mako-renderer`, built from upstream source:
 
 - Two Vulkan layers, one for frame generation and one for scaling. Both are
   implicit layers that stay off until a game is started with them. On
-  `x86_64-linux` they come for 64-bit and for 32-bit games.
+  `x86_64-linux` they come for 64-bit and for 32-bit games; on
+  `aarch64-linux` there are no 32-bit Arm Vulkan games to load them into, so
+  they come for 64-bit games only.
 - `mako-launch`, upstream's launcher. It starts one game with the layers on.
 - `mako-ui`, a graphical configuration program with per-game profiles.
 - `mako-cli`, a command-line tool that validates the configuration and runs
   benchmarks.
 - `mako-diagnostics`, `mako-remote-play` and `mako-vrr-lease`, upstream's
-  helper scripts.
+  helper scripts. `mako-installer` is left out: it installs into the home
+  directory, which the package replaces.
 - The Shaders feature: upstream's build of vkBasalt, built here from source,
   with its shaders and `mako-shader-tool`. `mako-launch` runs it after the
   Renderer for one game.
@@ -112,11 +115,11 @@ explains every setting.
 
 ## Known limits
 
-- On `aarch64-linux` there are no 32-bit layers.
-- On `aarch64-linux` there is no MAKO FG. Frame generation there needs the
-  Lossless Scaling model.
-- `mako-installer` is left out. It installs into the home directory, which the
-  package replaces.
+- On `aarch64-linux` there is no MAKO FG: its release lists one program,
+  built for x86_64, in `runtime/RUNTIME.json`. Frame generation there needs
+  the Lossless Scaling model. Whether x86 games running under FEX can use the
+  `x86_64-linux` package instead is an open question in
+  [docs/DESIGN.md](docs/DESIGN.md).
 
 ## When something does not work
 
