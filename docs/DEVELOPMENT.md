@@ -20,6 +20,7 @@ come from the packaging standard, and travel with the package as
 
 | Check | What it requires |
 |---|---|
+| `installed-as-upstream-release` | Every file in `required_paths` of upstream's `engine/scripts/package-local.sh` is installed, except what `upstreamReleaseFilesLeftOut` in [package.nix](../package.nix) leaves out, which must be absent |
 | `layer-manifests` | Every installed layer manifest names a library by an absolute path inside the package, and that library is a Vulkan layer |
 | `loader-loads-layers` | On a software Vulkan driver, the Vulkan loader puts the layer into an instance with `ENABLE_MAKO=1` and through `mako-launch`, and leaves it out without either |
 | `config-file` | `mako-cli validate` accepts [tests/conf.toml](../tests/conf.toml) and rejects [tests/unsupported-version.toml](../tests/unsupported-version.toml) |

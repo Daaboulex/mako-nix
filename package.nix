@@ -67,6 +67,23 @@ let
       commandsFromTheStore = { };
     };
   };
+  upstreamReleaseFilesLeftOut = {
+    "bin/mako-installer" = "mako-installer installs into and removes from the home directory";
+    "share/applications/io.github.eugeniosegala.mako.uninstaller.desktop" =
+      "its entry starts mako-installer --uninstall";
+    "lib32/*" = "the package builds no 32-bit layer";
+    "*.x86.json" = "the package builds no 32-bit layer";
+    "*/vkbasalt/*" = "the package carries no build of upstream's vkBasalt";
+    "*/vkbasalt.d/*" = "the package carries no build of upstream's vkBasalt";
+  }
+  // lib.optionalAttrs (!withMakoFg) {
+    "lib/mako-fg/*" = "MAKO FG is left out";
+    "share/doc/mako-render/mako-fg/*" = "MAKO FG is left out";
+  }
+  // lib.optionalAttrs (!clangStdenv.hostPlatform.isx86_64) {
+    "share/mako-render/mako_remote_play/libmako-remote-play-sdr.so" =
+      "upstream builds the native Remote Play helper for x86_64 only";
+  };
 in
 assert lib.assertMsg (withMakoFg -> clangStdenv.hostPlatform.isx86_64)
   "mako-renderer: MAKO FG is published as an x86_64 program only, so withMakoFg cannot be set on ${clangStdenv.hostPlatform.system}";
@@ -145,6 +162,7 @@ clangStdenv.mkDerivation (finalAttrs: {
       inherit
         installedScripts
         mako-fg
+        upstreamReleaseFilesLeftOut
         withMakoFg
         ;
       mako-renderer = finalAttrs.finalPackage;

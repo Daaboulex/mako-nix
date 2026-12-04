@@ -74,6 +74,13 @@ only, so a 32-bit game on `x86_64-linux` runs without MAKO Renderer.
 
 ## What is left out of upstream's installation
 
+Upstream's CMake rules install less than its release archive: the archive
+also carries the 32-bit layers and a vkBasalt build, which upstream's own
+packaging script adds. That script lists every file a complete release must
+hold, and the package is held to the same list; each file it leaves out is
+named with its reason in `upstreamReleaseFilesLeftOut` in
+[package.nix](../package.nix).
+
 `mako-installer` and its desktop entry install into and remove from the home
 directory; upstream's own Arch package leaves them out for the same reason.
 The vkBasalt build that upstream's release archives carry is a separate
