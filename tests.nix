@@ -1,5 +1,6 @@
 {
   lib,
+  addDriverRunpath,
   binutils,
   jq,
   mako-fg,
@@ -19,7 +20,20 @@ let
     [ -f "''${drivers[0]}" ] || { echo "mesa ships no lavapipe driver manifest, so nothing here can open a Vulkan device"; exit 1; }
     export VK_DRIVER_FILES="''${drivers[0]}"
   '';
-  librariesOnlyProbedWhenAlreadyLoaded = [ "librenderdoc.so" ];
+  librariesOnlyProbedWhenAlreadyLoaded = [
+    "librenderdoc.so"
+    "libvkbasalt.so"
+  ];
+  librariesOnlyTheHostDriverProvides = {
+    "libnvidia-ml.so.1" =
+      "NVIDIA's management library comes with NVIDIA's driver and must match the running kernel module";
+  };
+  hostDriverDirectory = "${addDriverRunpath.driverLink}/lib";
+  hostDriverLibraryReasons = lib.concatStringsSep " " (
+    lib.mapAttrsToList (
+      library: reason: "[${lib.escapeShellArg library}]=${lib.escapeShellArg reason}"
+    ) librariesOnlyTheHostDriverProvides
+  );
   librariesTheHostOpensByName = [ "libvulkan.so.1" ];
   sourcesThatNameLibraries = map (part: "${mako-renderer.src}/engine/${part}") [
     "mako-backend/src"
@@ -111,6 +125,7 @@ in
         named=$(grep -rhoE '"lib[A-Za-z0-9_+-]+\.so(\.[0-9]+)*"' ${lib.escapeShellArgs sourcesThatNameLibraries})
         named=$(tr -d '"' <<<"$named" | sort -u)
         [ -n "$named" ] || { echo "the source names no library, so this check reads the wrong files"; exit 1; }
+        declare -A hostDriverLibraries=(${hostDriverLibraryReasons})
         missing=0
         for binary in lib/libmako-render.so lib/libmako-render-scaling.so bin/mako-cli bin/.mako-ui-wrapped; do
           runpath=$(patchelf --print-rpath "${mako-renderer}/$binary")
@@ -119,6 +134,16 @@ in
             case " ${toString librariesOnlyProbedWhenAlreadyLoaded} " in
               *" $library "*) continue ;;
             esac
+            if [ -n "''${hostDriverLibraries[$library]:-}" ]; then
+              case ":$runpath:" in
+                *":${hostDriverDirectory}:"*) ;;
+                *)
+                  echo "$binary opens $library by name and its RUNPATH lacks ${hostDriverDirectory}, the only directory that can hold it: ''${hostDriverLibraries[$library]}"
+                  missing=1
+                  ;;
+              esac
+              continue
+            fi
             found=
             for directory in "''${directories[@]}"; do
               if [ -e "$directory/$library" ]; then found=$directory; fi

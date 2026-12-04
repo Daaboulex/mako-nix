@@ -31,9 +31,10 @@ come from the packaging standard, and travel with the package as
 
 The three MAKO FG checks exist on `x86_64-linux` only.
 
-`librenderdoc.so` is the one library name the source holds that
-`libraries-opened-by-name` does not look for: the Renderer only asks whether a
-debugger already loaded it.
+`libraries-opened-by-name` does not look for `librenderdoc.so` or
+`libvkbasalt.so`: the Renderer only asks whether a debugger or vkBasalt already
+loaded them. For `libnvidia-ml.so.1`, which only NVIDIA's driver carries, it
+requires the driver directory in the RUNPATH instead of the file.
 
 The software driver cannot share a timeline semaphore between two processes,
 so no check generates a frame. `mako-cli benchmark` with MAKO FG fails there

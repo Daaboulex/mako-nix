@@ -38,6 +38,11 @@ are added to the RUNPATH of the two layers, `mako-cli` and `mako-ui`, so the
 lookup works in a process that has not loaded them already, and no wrapper
 sets a library path that a game's child processes would inherit.
 
+On an NVIDIA GPU the MAKO Overlay reads load, clock, temperature, power and
+memory through NVIDIA's management library. Only the host's NVIDIA driver
+carries it, so the directory NixOS links the driver's libraries into is added
+to the same RUNPATH. Without the library those readings show as unavailable.
+
 ## Vulkan headers
 
 Upstream builds its packages against one pinned release of the Vulkan headers
