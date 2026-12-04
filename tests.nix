@@ -5,6 +5,7 @@
   coreutils,
   installedScripts,
   jq,
+  layers32,
   mako-fg,
   mako-renderer,
   mesa,
@@ -14,6 +15,7 @@
   runCommandCC,
   stdenv,
   upstreamReleaseFilesLeftOut,
+  vulkan-headers,
   vulkan-tools,
   withLayer32,
   withMakoFg,
@@ -462,6 +464,35 @@ in
         $CXX -std=c++20 -I ${mako-renderer.src}/engine/mako-backend/src ${./tests/mako-fg-host-handshake.cpp} -o handshake
         starter=${mako-renderer}/bin/mako-cli
         ./handshake "$(patchelf --print-interpreter "$starter")" "$(patchelf --print-rpath "$starter")" ${mako-renderer}/lib/mako-fg/mako-fg-host
+        touch "$out"
+      '';
+}
+// lib.optionalAttrs (withMakoFg && withLayer32) {
+  mako-fg-host-starts-for-32-bit-games =
+    pkgsi686Linux.runCommandWith
+      {
+        name = "mako-renderer-mako-fg-host-starts-for-32-bit-games";
+        stdenv = pkgsi686Linux.clangStdenv;
+        derivationArgs.nativeBuildInputs = [ pkgsi686Linux.patchelf ];
+      }
+      ''
+        ${softwareVulkan}
+        engine=${mako-renderer.src}/engine
+        $CXX -std=c++20 -DMAKO_FG=1 -I ${vulkan-headers}/include \
+          -I "$engine/mako-backend/src" -I "$engine/mako-backend/include" -I "$engine/mako-common/include" \
+          ${./tests/start-mako-fg-host.cpp} ${layers32}/lib32/libmako-backend.a ${layers32}/lib32/libmako-common.a \
+          -ldl -pthread -o start-mako-fg-host
+        class=$(od -An -t u1 -j 4 -N 1 start-mako-fg-host)
+        [ "''${class// /}" = 1 ] || { echo "the program built from the 32-bit layer's MAKO FG code is not a 32-bit program"; exit 1; }
+        host=${mako-renderer}/lib/mako-fg/mako-fg-host
+        echo "mako-fg-host asks for the dynamic linker $(patchelf --print-interpreter "$host")"
+        if [ -e /lib64/ld-linux-x86-64.so.2 ]; then
+          echo "/lib64/ld-linux-x86-64.so.2 exists here"
+        else
+          echo "/lib64/ld-linux-x86-64.so.2 does not exist here, as on a NixOS system outside Steam's runtime"
+        fi
+        echo "the Vulkan driver mako-fg-host is given: $VK_DRIVER_FILES"
+        MAKO_FG_HOST=$host ./start-mako-fg-host
         touch "$out"
       '';
 }

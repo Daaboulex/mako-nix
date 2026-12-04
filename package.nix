@@ -234,6 +234,7 @@ clangStdenv.mkDerivation (finalAttrs: {
   ++ (
     if layers32Only then
       [
+        (lib.cmakeBool "MAKO_INSTALL_DEVELOP" true)
         (lib.cmakeFeature "CMAKE_INSTALL_LIBDIR" "lib32")
         (lib.cmakeFeature "MAKO_LAYER_MANIFEST_SUFFIX" ".x86")
         (lib.cmakeFeature "MAKO_LAYER_LIBRARY_PATH" "../../../lib32/libmako-render.so")
@@ -317,8 +318,10 @@ clangStdenv.mkDerivation (finalAttrs: {
       callPackage ./tests.nix {
         inherit
           installedScripts
+          layers32
           mako-fg
           upstreamReleaseFilesLeftOut
+          vulkan-headers
           withLayer32
           withMakoFg
           withShaders
