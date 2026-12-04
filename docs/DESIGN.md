@@ -43,6 +43,21 @@ memory through NVIDIA's management library. Only the host's NVIDIA driver
 carries it, so the directory NixOS links the driver's libraries into is added
 to the same RUNPATH. Without the library those readings show as unavailable.
 
+## Commands the scripts run
+
+Upstream's scripts call their tools by name. Each command a script needs to
+do its work runs from the store: the build rewrites the name into a store path
+in upstream's file and fails when the text it rewrites is gone, and the
+interpreter lines are the store's bash and Python. A game started by
+`mako-launch` still gets the caller's `PATH`, so no wrapper puts a directory
+there.
+
+The rest stays with the session on purpose. `mako-launch` starts the game
+command the caller gives it. `mako-vrr-lease` looks for `gamescopectl`,
+`xprop`, `systemd-run` and `systemctl` and reports the Gamescope VRR override
+as unavailable without them; they have to be the ones of the running
+Gamescope and systemd.
+
 ## Vulkan headers
 
 Upstream builds its packages against one pinned release of the Vulkan headers
