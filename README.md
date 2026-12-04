@@ -5,10 +5,11 @@ Vulkan layer by Eugenio Segala that generates extra frames and scales the image
 in Linux games. It is for people who run native Linux games, or Windows games
 through Wine or Proton, on NixOS.
 
-The flake builds for `x86_64-linux` and `aarch64-linux`, on nixos-unstable. Its
-checks load the layer into a Vulkan program on a software driver and start the
-frame generation program. Nothing in this repository runs it in a game or on a
-GPU, so no game or graphics card is recorded here as tried.
+The flake builds for `x86_64-linux` and `aarch64-linux`, on nixos-unstable. The
+build runs upstream's own test suite, and the checks load the layers into
+Vulkan programs on a software driver and start the frame generation program.
+Nothing in this repository runs it in a game or on a GPU, so no game or
+graphics card is recorded here as tried.
 
 ## What you get
 
@@ -99,6 +100,12 @@ Outside Steam, put the launcher in front of the command:
 mako-launch your-game
 ```
 
+`mako-ui` shows the launch option for the selected profile, with the
+variables `mako-launch` reads for it, such as those that turn on Shaders or
+MangoHud. It names `mako-launch` by its path in the Nix store, which changes
+with every update; when you copy it, write `mako-launch` in place of that
+path.
+
 The profiles are saved in `~/.config/mako-render/conf.toml`. Upstream's
 [configuration guide](https://github.com/eugeniosegala/MAKO/blob/main/engine/docs/CONFIGURATION.md)
 explains every setting.
@@ -114,6 +121,10 @@ explains every setting.
 - On `aarch64-linux` there is no Shaders feature. `mako-launch` turns it on
   only with a 64-bit and a 32-bit x86 vkBasalt, so `ENABLE_VKBASALT=1` has no
   effect there.
+- Native Steam Remote Play, which `mako-ui` turns on through
+  `mako-remote-play`, does not turn on: it runs the system's
+  `/usr/bin/python3` from inside Steam, and NixOS has none. Upstream builds it
+  for `x86_64-linux` only.
 - `mako-installer` is left out. It installs into the home directory, which the
   package replaces.
 
@@ -138,7 +149,9 @@ covers games that start but show no generated frames.
 ## More
 
 - [docs/DESIGN.md](docs/DESIGN.md): how MAKO FG runs on NixOS without being
-  changed, and where the layer finds the libraries it opens
+  changed, where the layer finds the libraries it opens, how the 32-bit layers
+  and the Shaders build are made, and which of upstream's files and tests are
+  left out
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): building, the checks, how the
   pinned versions are updated
 - [SECURITY.md](SECURITY.md): how to report a vulnerability
