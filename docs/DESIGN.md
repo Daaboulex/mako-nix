@@ -26,9 +26,8 @@ answer in the Renderer's protocol and to find a Vulkan device. One reads the
 libraries the program declares and requires each in the library path it is
 started with.
 
-What this does not cover: a 32-bit game. The program is 64-bit, so a 32-bit
-layer cannot start it through the game's linker and starts it directly; see
-32-bit games below.
+A 32-bit game is the other case: the program is 64-bit, so a 32-bit layer
+cannot start it through the game's linker; see 32-bit games below.
 
 ## Libraries the layer opens by name
 
@@ -101,9 +100,15 @@ which name the library relative to themselves and declare `library_arch` 32,
 so a 32-bit game finds the layer in the same directories as a 64-bit one and
 the Vulkan loader passes over the manifest of the other size.
 
-A 32-bit layer starts the 64-bit `mako-fg-host` directly, which needs
-`/lib64/ld-linux-x86-64.so.2`. Steam's runtime container has it, and so does a
-system with nix-ld; elsewhere MAKO FG does not start for a 32-bit game.
+Upstream's 32-bit layer starts the 64-bit `mako-fg-host` directly, which
+needs `/lib64/ld-linux-x86-64.so.2`; a NixOS system has none outside Steam's
+runtime, unless nix-ld provides it. The temporary fix `mako-fg-host-linker`
+adds an option to upstream's build, `MAKO_FG_HOST_LINKER` with
+`MAKO_FG_HOST_LIBRARY_PATH`, and the 32-bit build sets it to the store's
+64-bit dynamic linker with the C library, the Vulkan loader and the driver
+directory: the layer starts `mako-fg-host` through that linker when the file
+exists and directly otherwise, as in a container that does not show the
+store. Upstream's 64-bit layer already starts it through the game's linker.
 
 ## What is left out of upstream's installation
 

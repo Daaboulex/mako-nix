@@ -1,0 +1,31 @@
+--- a/engine/mako-backend/CMakeLists.txt
++++ b/engine/mako-backend/CMakeLists.txt
+@@ -146,9 +146,16 @@
+ option(MAKO_FG "Support MAKO FG, the default frame generation model" ON)
+ option(MAKO_REQUIRE_FG "Fail unless this build installs the active MAKO FG release" OFF)
+ set(MAKO_FG_RELEASES "${CMAKE_CURRENT_SOURCE_DIR}/../models/mako-fg" CACHE PATH "MAKO FG releases to install")
++set(MAKO_FG_HOST_LINKER "" CACHE FILEPATH "64-bit dynamic linker a layer that cannot start mako-fg-host through its game's linker starts it through, when that file exists")
++set(MAKO_FG_HOST_LIBRARY_PATH "" CACHE STRING "Library path mako-fg-host gets when it starts through MAKO_FG_HOST_LINKER")
+ if(MAKO_FG AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+     target_link_libraries(mako-backend PRIVATE ${CMAKE_DL_LIBS})
+     target_compile_definitions(mako-backend PRIVATE MAKO_FG=1)
++    if(MAKO_FG_HOST_LINKER)
++        target_compile_definitions(mako-backend PRIVATE
++            MAKO_FG_HOST_LINKER="${MAKO_FG_HOST_LINKER}"
++            MAKO_FG_HOST_LIBRARY_PATH="${MAKO_FG_HOST_LIBRARY_PATH}")
++    endif()
+     if(BUILD_TESTING)
+         add_executable(mako-test-fake-fg-host tests/fake_mako_fg_host.cpp)
+         target_include_directories(mako-test-fake-fg-host PRIVATE src)
+--- a/engine/mako-backend/src/mako_fg.cpp
++++ b/engine/mako-backend/src/mako_fg.cpp
+@@ -365,6 +365,9 @@
+     for(unsigned int index=0;index<search->dls_cnt;index++)
+         path+=(path.empty()?"":":")+std::string(search->dls_serpath[index].dls_name);
+     return {linker,"--library-path",path};
++#elif defined(MAKO_FG_HOST_LINKER)
++    if(struct stat linker{};stat(MAKO_FG_HOST_LINKER,&linker)!=0)return {};
++    return {MAKO_FG_HOST_LINKER,"--library-path",MAKO_FG_HOST_LIBRARY_PATH};
+ #else
+     return {};
+ #endif
