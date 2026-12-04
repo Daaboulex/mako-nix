@@ -58,6 +58,12 @@ command the caller gives it. `mako-vrr-lease` looks for `gamescopectl`,
 as unavailable without them; they have to be the ones of the running
 Gamescope and systemd.
 
+`mako-remote-play` replaces Steam's streaming client with a script that runs
+the system's `/usr/bin/python3`, through `/lib64/ld-linux-x86-64.so.2` inside
+Steam's runtime container, and it checks for that Python before it writes
+anything. Those paths stay upstream's: a store path in their place would have
+to exist inside Steam's container, which no check here can show.
+
 ## Vulkan headers
 
 Upstream builds its packages against one pinned release of the Vulkan headers
