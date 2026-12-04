@@ -24,7 +24,8 @@ come from the packaging standard, and travel with the package as
 | `loader-loads-layers` | On a software Vulkan driver, the Vulkan loader puts the layer into an instance with `ENABLE_MAKO=1` and through `mako-launch`, and leaves it out without either |
 | `config-file` | `mako-cli validate` accepts [tests/conf.toml](../tests/conf.toml) and rejects [tests/unsupported-version.toml](../tests/unsupported-version.toml) |
 | `libraries-opened-by-name` | Every library name in the Renderer's source is found through the RUNPATH of the layers, `mako-cli` and `mako-ui` |
-| `launcher-as-upstream` | `mako-launch` is upstream's file below its interpreter line |
+| `launcher-as-upstream` | `mako-launch` is upstream's file below its interpreter line, apart from the store path of the `python3` it runs |
+| `launcher-without-python-on-path` | `mako-launch --check-mangohud` answers with no `python3` on `PATH` |
 | `mako-fg-unmodified` | The installed MAKO FG program and model equal the downloaded release, and its licence and notices are installed |
 | `mako-fg-host-libraries` | Every library `mako-fg-host` declares, and the Vulkan loader it opens, is in the library path it is started with |
 | `mako-fg-host-starts` | `mako-fg-host`, started the way the Renderer starts it, answers in the Renderer's protocol and finds a Vulkan device |

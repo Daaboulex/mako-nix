@@ -47,6 +47,11 @@ clangStdenv.mkDerivation (finalAttrs: {
     hash = "sha256-dMQBmCTVayNeq3ecXwtkKJb53Ns9ps8GLbFy+gOJnUI=";
   };
 
+  postPatch = ''
+    substituteInPlace engine/scripts/mako-launch \
+      --replace-fail 'python3 - "$1"' '${python3.interpreter} - "$1"'
+  '';
+
   nativeBuildInputs = [
     cmake
     ninja
@@ -95,7 +100,7 @@ clangStdenv.mkDerivation (finalAttrs: {
 
   passthru.tests = lib.filterAttrs (_: lib.isDerivation) (
     callPackage ./tests.nix {
-      inherit mako-fg withMakoFg;
+      inherit mako-fg python3 withMakoFg;
       mako-renderer = finalAttrs.finalPackage;
     }
   );

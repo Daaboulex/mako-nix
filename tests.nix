@@ -7,6 +7,7 @@
   mako-renderer,
   mesa,
   patchelf,
+  python3,
   runCommand,
   runCommandCC,
   vulkan-tools,
@@ -78,9 +79,22 @@ in
   launcher-as-upstream = runCommand "mako-renderer-launcher-as-upstream" { } ''
     shipped=$(tail -n +2 ${mako-renderer.src}/engine/scripts/mako-launch)
     installed=$(tail -n +2 ${mako-renderer}/bin/mako-launch)
+    interpreter=${python3.interpreter}
     [ -n "$shipped" ] || { echo "upstream's mako-launch is empty, so this check reads the wrong file"; exit 1; }
-    [ "$shipped" = "$installed" ] \
-      || { echo "bin/mako-launch differs from upstream's engine/scripts/mako-launch below its interpreter line"; exit 1; }
+    [ "$shipped" = "''${installed//"$interpreter"/python3}" ] \
+      || { echo "bin/mako-launch differs from upstream's engine/scripts/mako-launch below its interpreter line in more than $interpreter for python3"; exit 1; }
+    touch "$out"
+  '';
+
+  launcher-without-python-on-path = runCommand "mako-renderer-launcher-without-python-on-path" { } ''
+    if found=$(command -v python3); then
+      echo "python3 is on this check's PATH at $found, so the check cannot see mako-launch look for it there"
+      exit 1
+    fi
+    answer=$(${mako-renderer}/bin/mako-launch --check-mangohud 2>&1) \
+      || { echo "$answer"; echo "with no python3 on PATH, mako-launch --check-mangohud failed"; exit 1; }
+    grep -q '"available"' <<<"$answer" \
+      || { echo "$answer"; echo "mako-launch --check-mangohud did not say whether MangoHud is available"; exit 1; }
     touch "$out"
   '';
 
