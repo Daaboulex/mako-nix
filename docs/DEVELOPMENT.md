@@ -23,7 +23,8 @@ come from the packaging standard, and travel with the package as
 | `installed-as-upstream-release` | Every file in `required_paths` of upstream's `engine/scripts/package-local.sh` is installed, except what `upstreamReleaseFilesLeftOut` in [package.nix](../package.nix) leaves out, which must be absent |
 | `layer-manifests` | Every installed layer manifest names a library inside the package, by an absolute path or one relative to the manifest, that library is a Vulkan layer of the size its `library_arch` declares, and both layers are declared for 64-bit programs and, on `x86_64-linux`, for 32-bit ones |
 | `loader-loads-layers` | On a software Vulkan driver, the Vulkan loader puts the layer into an instance with `ENABLE_MAKO=1` and through `mako-launch`, and leaves it out without either |
-| `loader-loads-32-bit-layers` | On a 32-bit software Vulkan driver, the 32-bit Vulkan loader puts the 32-bit layer from `lib32/` into an instance of a 32-bit program with `ENABLE_MAKO=1` and through `mako-launch`, and leaves it out without either |
+| `loader-loads-32-bit-layers` | On a 32-bit software Vulkan driver, the 32-bit Vulkan loader puts the 32-bit layer from `lib32/` into an instance of a 32-bit program with `ENABLE_MAKO=1` and through `mako-launch`, and leaves it out without either; with `ENABLE_VKBASALT=1`, `mako-launch` adds the 32-bit vkBasalt as well |
+| `shaders-through-mako-launch` | With `ENABLE_VKBASALT=1`, `mako-launch` makes the Vulkan loader load the 64-bit vkBasalt from `lib/vkbasalt/` beside the Renderer, and without it leaves vkBasalt out |
 | `config-file` | `mako-cli validate` accepts [tests/conf.toml](../tests/conf.toml) and rejects [tests/unsupported-version.toml](../tests/unsupported-version.toml) |
 | `libraries-opened-by-name` | Every library name in the Renderer's source is found through the RUNPATH of the layers, `mako-cli` and `mako-ui` |
 | `scripts-as-upstream` | Every script in `bin/` is named in `installedScripts` in [package.nix](../package.nix), starts with an interpreter in the store, and is upstream's file below that line apart from the store paths of the commands named there |
@@ -32,7 +33,7 @@ come from the packaging standard, and travel with the package as
 | `mako-fg-host-libraries` | Every library `mako-fg-host` declares, and the Vulkan loader it opens, is in the library path it is started with |
 | `mako-fg-host-starts` | `mako-fg-host`, started the way the Renderer starts it, answers in the Renderer's protocol and finds a Vulkan device |
 
-The three MAKO FG checks and `loader-loads-32-bit-layers` exist on `x86_64-linux` only.
+The three MAKO FG checks, `loader-loads-32-bit-layers` and `shaders-through-mako-launch` exist on `x86_64-linux` only.
 
 `libraries-opened-by-name` does not look for `librenderdoc.so` or
 `libvkbasalt.so`: the Renderer only asks whether a debugger or vkBasalt already
@@ -50,7 +51,10 @@ A daily GitHub Actions workflow,
 `render-v` releases of [eugeniosegala/MAKO](https://github.com/eugeniosegala/MAKO).
 It rewrites `tag` and `hash` in [package.nix](../package.nix) and rebuilds. On
 success it commits to `main`. On failure it opens an issue. What it follows is
-declared in [.github/update.json](../.github/update.json).
+declared in [.github/update.json](../.github/update.json). The source behind
+`hash` also holds the vkBasalt fork at the commit the release's
+`engine/vkbasalt-release.json` names, so a release that moves that pin moves
+the fork with it.
 
 MAKO FG is a separate download from
 [Hugging Face](https://huggingface.co/eugeniosegala/MAKO-FG), pinned by version

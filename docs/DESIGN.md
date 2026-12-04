@@ -103,12 +103,36 @@ system with nix-ld; elsewhere MAKO FG does not start for a 32-bit game.
 
 Upstream's CMake rules install less than its release archive: the archive
 also carries the 32-bit layers and a vkBasalt build, which upstream's own
-packaging script adds. That script lists every file a complete release must
+packaging script adds and this package builds itself where they apply, as
+described above and below. That script lists every file a complete release must
 hold, and the package is held to the same list; each file it leaves out is
 named with its reason in `upstreamReleaseFilesLeftOut` in
 [package.nix](../package.nix).
 
 `mako-installer` and its desktop entry install into and remove from the home
 directory; upstream's own Arch package leaves them out for the same reason.
-The vkBasalt build that upstream's release archives carry is a separate
-project and is not part of this package.
+
+## Shaders
+
+The Shaders feature runs MAKO's fork of vkBasalt after the Renderer.
+Upstream's release script downloads a prebuilt archive of the fork, named
+with its source commit in `engine/vkbasalt-release.json`, and stages it
+privately: the libraries in `lib/vkbasalt/` and `lib32/vkbasalt/`, their
+manifests in `share/mako-render/vulkan/vkbasalt.d/` with paths relative to
+themselves, and `mako-shader-tool`, which `mako-ui` runs to list a shader's
+parameters, beside `mako-ui`. `mako-launch` adds that directory and the layer
+to the chain for one game when `ENABLE_VKBASALT=1` is set, and only when the
+64-bit and the 32-bit library and manifest are all there.
+
+This package builds the fork from source at that commit instead, once from
+the 64-bit and once from the i686 package set, and runs its tests as the
+fork's release script does. The files land where upstream stages them, so
+`mako-launch` and `mako-ui` find them unchanged; nothing of it reaches the
+public layer directories. On `aarch64-linux` there is no 32-bit x86 build, so
+`mako-launch` would not turn Shaders on and the fork is not built there.
+
+The fork is fetched inside the Renderer's source, at the commit the
+Renderer's own pin names, into `vkbasalt/` beside upstream's tree. The
+updater rewrites one source hash per release and refuses a second one, and a
+separate pin of the fork could not follow the Renderer's tag; this way each
+release brings its own vkBasalt commit and the one `hash` covers both.

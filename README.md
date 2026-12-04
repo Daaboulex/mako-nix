@@ -23,6 +23,9 @@ One package, `mako-renderer`, built from upstream source:
   benchmarks.
 - `mako-diagnostics`, `mako-remote-play` and `mako-vrr-lease`, upstream's
   helper scripts.
+- On `x86_64-linux`, the Shaders feature: upstream's build of vkBasalt, built
+  here from source, with its shaders and `mako-shader-tool`. `mako-launch`
+  runs it after the Renderer for one game.
 
 On `x86_64-linux` the package also holds MAKO FG, the default frame generation
 model. It is a separate program that upstream publishes as a binary, and it is
@@ -108,9 +111,9 @@ explains every setting.
 - On `aarch64-linux` there are no 32-bit layers.
 - On `aarch64-linux` there is no MAKO FG. Frame generation there needs the
   Lossless Scaling model.
-- The Shaders feature is not included. It needs upstream's own build of
-  vkBasalt, which this package does not carry, so `ENABLE_VKBASALT=1` has no
-  effect.
+- On `aarch64-linux` there is no Shaders feature. `mako-launch` turns it on
+  only with a 64-bit and a 32-bit x86 vkBasalt, so `ENABLE_VKBASALT=1` has no
+  effect there.
 - `mako-installer` is left out. It installs into the home directory, which the
   package replaces.
 
@@ -149,5 +152,8 @@ MAKO Renderer is
 MAKO FG has
 [its own licence](https://github.com/eugeniosegala/MAKO/blob/main/engine/docs/mako-fg/LICENSE):
 the model is CC BY-NC 4.0, and the program may be passed on unmodified, free
-of charge and for non-commercial use only. The package states all three on
-`x86_64-linux` and GPL-3.0-or-later alone where MAKO FG is left out.
+of charge and for non-commercial use only. MAKO's
+[fork of vkBasalt](https://github.com/eugeniosegala/vkBasalt) is Zlib, with
+its ReShade effect compiler under BSD-3-Clause. The package states each
+licence of what it holds: all five on `x86_64-linux`, GPL-3.0-or-later alone
+on `aarch64-linux`.
