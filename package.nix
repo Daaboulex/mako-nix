@@ -109,7 +109,7 @@ let
   installedScripts = {
     mako-diagnostics = {
       source = "scripts/mako-diagnostics";
-      commandsFromTheStore = {
+      fromTheStore = {
         "cat <<'EOF'" = "${coreutils}/bin/cat <<'EOF'";
         "awk -v renderer=" = "${gawk}/bin/awk -v renderer=";
         "grep -a" = "${gnugrep}/bin/grep -a";
@@ -119,7 +119,7 @@ let
     };
     mako-launch = {
       source = "engine/scripts/mako-launch";
-      commandsFromTheStore = {
+      fromTheStore = {
         "python3 - \"$1\"" = "${python3.interpreter} - \"$1\"";
         "cat <<'EOF'" = "${coreutils}/bin/cat <<'EOF'";
         "dirname -- " = "${coreutils}/bin/dirname -- ";
@@ -129,13 +129,44 @@ let
     };
     mako-remote-play = {
       source = "engine/scripts/mako-remote-play";
-      commandsFromTheStore = { };
+      fromTheStore = { };
     };
     mako-vrr-lease = {
       source = "engine/scripts/mako-vrr-lease";
-      commandsFromTheStore = { };
+      fromTheStore = { };
     };
   };
+  remotePlayModules =
+    let
+      python = "${python3}/bin/python3";
+      containerPython = "if [ -x /usr/bin/python3 ] && /usr/bin/python3 -I -c \"$check\" >/dev/null 2>&1; then";
+    in
+    {
+      "remote_play_core.py" = {
+        source = "engine/scripts/mako_remote_play/remote_play_core.py";
+        copies = [ "plugin/py_modules/mako_plugin/remote_play_core.py" ];
+        fromTheStore = {
+          "HOST_LOADER = \"/lib64/ld-linux-x86-64.so.2\"" =
+            "HOST_LOADER = \"${clangStdenv.cc.bintools.dynamicLinker}\"";
+          "HOST_LIBRARIES = (\"/usr/lib/x86_64-linux-gnu\", \"/usr/lib64\", \"/usr/lib\")" =
+            "HOST_LIBRARIES = (\"${lib.getLib clangStdenv.cc.libc}/lib\",)";
+          "HOST_PYTHON = \"/usr/bin/python3\"" = "HOST_PYTHON = \"${python}\"";
+          "${containerPython}" = ''
+            if [ -x ${python} ] && ${python} -I -c "$check" >/dev/null 2>&1; then
+                exec ${python} -I "$0" "$@"
+            fi
+            ${containerPython}'';
+        };
+      };
+      "remote_play_launch.py" = {
+        source = "engine/scripts/mako_remote_play/remote_play_launch.py";
+        copies = [ "plugin/py_modules/mako_plugin/remote_play_launch.py" ];
+        fromTheStore = {
+          "#!/usr/bin/python3" = "#!${python}";
+          "\"/usr/bin/env\"," = "\"${coreutils}/bin/env\",";
+        };
+      };
+    };
   upstreamReleaseFilesLeftOut = {
     "bin/mako-installer" = "mako-installer installs into and removes from the home directory";
     "share/applications/io.github.eugeniosegala.mako.uninstaller.desktop" =
@@ -206,16 +237,16 @@ clangStdenv.mkDerivation (finalAttrs: {
   postPatch = lib.optionalString (!layers32Only) (
     lib.concatMapStrings (
       script:
-      lib.optionalString (script.commandsFromTheStore != { }) ''
-        substituteInPlace ${script.source} ${
+      lib.optionalString (script.fromTheStore != { }) ''
+        substituteInPlace ${lib.escapeShellArgs ([ script.source ] ++ script.copies or [ ])} ${
           lib.concatStringsSep " " (
             lib.mapAttrsToList (
               upstream: pinned: "--replace-fail ${lib.escapeShellArg upstream} ${lib.escapeShellArg pinned}"
-            ) script.commandsFromTheStore
+            ) script.fromTheStore
           )
         }
       ''
-    ) (lib.attrValues installedScripts)
+    ) (lib.attrValues installedScripts ++ lib.attrValues remotePlayModules)
   );
 
   nativeBuildInputs = [
@@ -342,6 +373,7 @@ clangStdenv.mkDerivation (finalAttrs: {
         inherit
           installedScripts
           layers32
+          remotePlayModules
           mako-fg
           upstreamReleaseFilesLeftOut
           vulkan-headers

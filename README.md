@@ -115,10 +115,6 @@ explains every setting.
 - On `aarch64-linux` there are no 32-bit layers.
 - On `aarch64-linux` there is no MAKO FG. Frame generation there needs the
   Lossless Scaling model.
-- Native Steam Remote Play, which `mako-ui` turns on through
-  `mako-remote-play`, does not turn on: it runs the system's
-  `/usr/bin/python3` from inside Steam, and NixOS has none. Upstream builds it
-  for `x86_64-linux` only.
 - `mako-installer` is left out. It installs into the home directory, which the
   package replaces.
 
