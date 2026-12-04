@@ -15,7 +15,8 @@ GPU, so no game or graphics card is recorded here as tried.
 One package, `mako-renderer`, built from upstream source:
 
 - Two Vulkan layers, one for frame generation and one for scaling. Both are
-  implicit layers that stay off until a game is started with them.
+  implicit layers that stay off until a game is started with them. On
+  `x86_64-linux` they come for 64-bit and for 32-bit games.
 - `mako-launch`, upstream's launcher. It starts one game with the layers on.
 - `mako-ui`, a graphical configuration program with per-game profiles.
 - `mako-cli`, a command-line tool that validates the configuration and runs
@@ -101,7 +102,10 @@ explains every setting.
 
 ## Known limits
 
-- There is no 32-bit layer, so a 32-bit game runs without MAKO Renderer.
+- MAKO FG starts for a 32-bit game only where `/lib64/ld-linux-x86-64.so.2`
+  exists, as in Steam's runtime or with nix-ld. Elsewhere such a game needs
+  the Lossless Scaling model for frame generation.
+- On `aarch64-linux` there are no 32-bit layers.
 - On `aarch64-linux` there is no MAKO FG. Frame generation there needs the
   Lossless Scaling model.
 - The Shaders feature is not included. It needs upstream's own build of

@@ -9,11 +9,13 @@
   mako-renderer,
   mesa,
   patchelf,
+  pkgsi686Linux,
   runCommand,
   runCommandCC,
   stdenv,
   upstreamReleaseFilesLeftOut,
   vulkan-tools,
+  withLayer32,
   withMakoFg,
 }:
 let
@@ -43,6 +45,7 @@ let
       "NVIDIA's management library comes with NVIDIA's driver and must match the running kernel module";
   };
   hostDriverDirectory = "${addDriverRunpath.driverLink}/lib";
+  hostDriverDirectory32 = "${pkgsi686Linux.addDriverRunpath.driverLink}/lib";
   hostDriverLibraryReasons = lib.concatStringsSep " " (
     lib.mapAttrsToList (
       library: reason: "[${lib.escapeShellArg library}]=${lib.escapeShellArg reason}"
@@ -67,24 +70,36 @@ in
         ];
       }
       ''
-        names=
+        declared=
         for manifest in ${mako-renderer}/share/vulkan/implicit_layer.d/*.json ${mako-renderer}/share/mako-render/vulkan/*/*.json; do
-          library=$(jq -er '.layer.library_path' "$manifest")
-          case "$library" in
-            ${mako-renderer}/lib/*) ;;
-            *) echo "$manifest names $library, which is not an absolute path inside this package"; exit 1 ;;
+          named=$(jq -er '.layer.library_path' "$manifest")
+          case "$named" in
+            /*) library=$named ;;
+            *) library=$(realpath -m -- "''${manifest%/*}/$named") ;;
           esac
-          [ -f "$library" ] || { echo "$manifest names $library, which does not exist"; exit 1; }
+          case "$library" in
+            ${mako-renderer}/lib/* | ${mako-renderer}/lib32/*) ;;
+            *) echo "$manifest names $named, which is not a library inside this package"; exit 1 ;;
+          esac
+          [ -f "$library" ] || { echo "$manifest names $named, which does not exist"; exit 1; }
           exported=$(nm -D --defined-only "$library")
           grep -q 'vkNegotiateLoaderLayerInterfaceVersion' <<<"$exported" \
             || { echo "$library does not export vkNegotiateLoaderLayerInterfaceVersion, so the Vulkan loader cannot use it as a layer"; exit 1; }
-          names="$names $(jq -er '.layer.name' "$manifest")"
+          architecture=$(jq -er '.layer.library_arch' "$manifest")
+          class=$(od -An -t u1 -j 4 -N 1 "$library")
+          case "$architecture:''${class// /}" in
+            64:2 | 32:1) ;;
+            *) echo "$manifest declares library_arch $architecture for $library, whose ELF class byte is ''${class// /}"; exit 1 ;;
+          esac
+          declared="$declared $(jq -er '.layer.name' "$manifest"):$architecture"
         done
         for layer in VK_LAYER_MAKO_render VK_LAYER_MAKO_spatial_scaling; do
-          case " $names " in
-            *" $layer "*) ;;
-            *) echo "no installed manifest declares $layer (found:$names)"; exit 1 ;;
-          esac
+          for architecture in 64 ${lib.optionalString withLayer32 "32"}; do
+            case " $declared " in
+              *" $layer:$architecture "*) ;;
+              *) echo "no installed manifest declares $layer for $architecture-bit programs (found:$declared)"; exit 1 ;;
+            esac
+          done
         done
         touch "$out"
       '';
@@ -266,18 +281,30 @@ in
         [ -n "$named" ] || { echo "the source names no library, so this check reads the wrong files"; exit 1; }
         declare -A hostDriverLibraries=(${hostDriverLibraryReasons})
         missing=0
-        for binary in lib/libmako-render.so lib/libmako-render-scaling.so bin/mako-cli bin/.mako-ui-wrapped; do
+        for binary in lib/libmako-render.so lib/libmako-render-scaling.so bin/mako-cli bin/.mako-ui-wrapped ${lib.optionalString withLayer32 "lib32/libmako-render.so lib32/libmako-render-scaling.so"}; do
+          case "$binary" in
+            ${lib.optionalString withLayer32 ''
+              lib32/*)
+                driverDirectory=${hostDriverDirectory32}
+                ownDirectory=${mako-renderer}/lib32
+                ;;
+            ''}
+            *)
+              driverDirectory=${hostDriverDirectory}
+              ownDirectory=${mako-renderer}/lib
+              ;;
+          esac
           runpath=$(patchelf --print-rpath "${mako-renderer}/$binary")
-          IFS=: read -ra directories <<<"$runpath:${mako-renderer}/lib"
+          IFS=: read -ra directories <<<"$runpath:$ownDirectory"
           for library in $named; do
             case " ${toString librariesOnlyProbedWhenAlreadyLoaded} " in
               *" $library "*) continue ;;
             esac
             if [ -n "''${hostDriverLibraries[$library]:-}" ]; then
               case ":$runpath:" in
-                *":${hostDriverDirectory}:"*) ;;
+                *":$driverDirectory:"*) ;;
                 *)
-                  echo "$binary opens $library by name and its RUNPATH lacks ${hostDriverDirectory}, the only directory that can hold it: ''${hostDriverLibraries[$library]}"
+                  echo "$binary opens $library by name and its RUNPATH lacks $driverDirectory, the only directory that can hold it: ''${hostDriverLibraries[$library]}"
                   missing=1
                   ;;
               esac
@@ -294,6 +321,49 @@ in
           done
         done
         [ "$missing" = 0 ] || exit 1
+        touch "$out"
+      '';
+}
+// lib.optionalAttrs withLayer32 {
+  loader-loads-32-bit-layers =
+    pkgsi686Linux.runCommandCC "mako-renderer-loader-loads-32-bit-layers"
+      {
+        buildInputs = [
+          pkgsi686Linux.vulkan-headers
+          pkgsi686Linux.vulkan-loader
+        ];
+      }
+      ''
+        export HOME="$TMPDIR/home" XDG_RUNTIME_DIR="$TMPDIR/runtime"
+        mkdir -p "$HOME" "$XDG_RUNTIME_DIR"
+        drivers=(${pkgsi686Linux.mesa}/share/vulkan/icd.d/lvp_icd.*.json)
+        [ -f "''${drivers[0]}" ] || { echo "the 32-bit mesa ships no lavapipe driver manifest, so nothing here can create a 32-bit Vulkan instance"; exit 1; }
+        export VK_DRIVER_FILES="''${drivers[0]}" VK_LOADER_DEBUG=layer
+        $CC ${./tests/create-instance.c} -lvulkan -o create-instance
+        class=$(od -An -t u1 -j 4 -N 1 create-instance)
+        [ "''${class// /}" = 1 ] || { echo "the program built to load the 32-bit layers is not a 32-bit program"; exit 1; }
+        library=${mako-renderer}/lib32/libmako-render.so
+        inserted() {
+          sed -n 's/.*Insert instance layer "VK_LAYER_MAKO_render" (\(.*\))$/\1/p' <<<"$1" | while IFS= read -r path; do
+            realpath -m -- "$path"
+          done
+        }
+
+        export XDG_DATA_DIRS=${mako-renderer}/share
+        asked=$(ENABLE_MAKO=1 ./create-instance 2>&1) \
+          || { echo "$asked"; echo "with ENABLE_MAKO=1 a 32-bit program could not create a Vulkan instance"; exit 1; }
+        [ "$(inserted "$asked")" = "$library" ] \
+          || { echo "$asked"; echo "with ENABLE_MAKO=1 the 32-bit Vulkan loader did not load $library from the public manifest directory"; exit 1; }
+        unasked=$(./create-instance 2>&1) \
+          || { echo "$unasked"; echo "a 32-bit program could not create a Vulkan instance"; exit 1; }
+        [ -z "$(inserted "$unasked")" ] \
+          || { echo "$unasked"; echo "the 32-bit Vulkan loader put VK_LAYER_MAKO_render into an instance without ENABLE_MAKO=1"; exit 1; }
+
+        unset XDG_DATA_DIRS
+        launched=$(${mako-renderer}/bin/mako-launch ./create-instance 2>&1) \
+          || { echo "$launched"; echo "a 32-bit program started by mako-launch could not create a Vulkan instance"; exit 1; }
+        [ "$(inserted "$launched")" = "$library" ] \
+          || { echo "$launched"; echo "mako-launch did not make the 32-bit Vulkan loader load $library from its private manifest directory"; exit 1; }
         touch "$out"
       '';
 }
