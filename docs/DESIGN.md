@@ -26,9 +26,9 @@ answer in the Renderer's protocol and to find a Vulkan device. One reads the
 libraries the program declares and requires each in the library path it is
 started with.
 
-What this does not cover: a 32-bit game outside a container. The Renderer can
-start the 64-bit program through a game's linker only when that linker is
-64-bit, and this package ships no 32-bit layer in any case.
+What this does not cover: a 32-bit game. The program is 64-bit, so a 32-bit
+layer cannot start it through the game's linker and starts it directly; see
+32-bit games below.
 
 ## Libraries the layer opens by name
 
@@ -80,8 +80,24 @@ registers a test named there.
 
 ## 32-bit games
 
-Upstream also ships 32-bit layers. This package builds for the host system
-only, so a 32-bit game on `x86_64-linux` runs without MAKO Renderer.
+On `x86_64-linux` the package carries upstream's 32-bit layers, made the way
+nixpkgs makes a 32-bit Vulkan layer beside a 64-bit one: a second build of the
+same source from the i686 package set, here of the two layers alone with the
+flags upstream's packaging script gives its 32-bit build (`layers32Only`). It
+takes the same Vulkan headers as the 64-bit build, so the temporary fix covers
+both. The libraries it opens by name come from the i686 package set, and
+NVIDIA's management library from `/run/opengl-driver-32`.
+
+The libraries are copied into `lib32/` of the 64-bit package, not linked: the
+Renderer looks for `mako-fg-host` in `lib/mako-fg/` beside the folder of its
+own file after resolving links. Their manifests are upstream's `*.x86.json`,
+which name the library relative to themselves and declare `library_arch` 32,
+so a 32-bit game finds the layer in the same directories as a 64-bit one and
+the Vulkan loader passes over the manifest of the other size.
+
+A 32-bit layer starts the 64-bit `mako-fg-host` directly, which needs
+`/lib64/ld-linux-x86-64.so.2`. Steam's runtime container has it, and so does a
+system with nix-ld; elsewhere MAKO FG does not start for a 32-bit game.
 
 ## What is left out of upstream's installation
 
