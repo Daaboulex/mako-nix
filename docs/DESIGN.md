@@ -128,6 +128,27 @@ directory: the layer starts `mako-fg-host` through that linker when the file
 exists and directly otherwise, as in a container that does not show the
 store. Upstream's 64-bit layer already starts it through the game's linker.
 
+## x86 games on aarch64-linux
+
+The `aarch64-linux` package carries 64-bit Arm layers and no MAKO FG, whose
+release has an x86_64 program only. An x86 game on an `aarch64-linux` host
+runs under the FEX emulator, and whether it can use MAKO Renderer is a
+question for a real machine; nothing here has run one. The open questions:
+
+- Which Vulkan loader takes the game's layers? If FEX's Vulkan thunks hand
+  the game's calls to the host's Arm loader, that loader would load this
+  package's `aarch64-linux` layers. If the game's own x86 loader runs, it
+  reads x86 manifests, which only the `x86_64-linux` package has, and for a
+  32-bit game its `lib32/` layers.
+- Does that loader see `/nix/store` and the `XDG_DATA_DIRS` or
+  `VK_IMPLICIT_LAYER_PATH` that `mako-launch` sets?
+- Do the x86_64 layers, built against the x86_64 package set, load under FEX
+  with the x86 libraries their RUNPATH names, and does `mako-fg-host`,
+  started through that set's dynamic linker, find a Vulkan device there?
+
+`mako-launch` is a script the host's bash runs; it starts the game command
+it is given, so the emulator has to come in with that command.
+
 ## What is left out of upstream's installation
 
 Upstream's CMake rules install less than its release archive: the archive
