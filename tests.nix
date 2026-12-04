@@ -1,6 +1,7 @@
 {
   lib,
   addDriverRunpath,
+  bash,
   binutils,
   coreutils,
   installedScripts,
@@ -11,9 +12,11 @@
   mesa,
   patchelf,
   pkgsi686Linux,
+  remotePlayModules,
   runCommand,
   runCommandCC,
   stdenv,
+  steam-run-free,
   upstreamReleaseFilesLeftOut,
   vulkan-headers,
   vulkan-tools,
@@ -156,12 +159,37 @@ in
         ${lib.concatStrings (
           lib.mapAttrsToList (upstream: pinned: ''
             body=''${body//${lib.escapeShellArg pinned}/${lib.escapeShellArg upstream}}
-          '') script.commandsFromTheStore
+          '') script.fromTheStore
         )}
         [ "$shipped" = "$body" ] \
           || { echo "bin/${name} differs from upstream's ${script.source}, with the package's source patches applied, below its interpreter line in more than the store paths of the commands installedScripts names"; exit 1; }
       '') installedScripts
     )}
+    modules=${mako-renderer}/share/mako-render/mako_remote_play
+    listed=0
+    for installed in "$modules"/*.py; do
+      name=''${installed##*/}
+      shipped=$(cat "upstream/engine/scripts/mako_remote_play/$name")
+      body=$(cat "$installed")
+      case "$name" in
+        ${lib.concatStrings (
+          lib.mapAttrsToList (name: module: ''
+            ${lib.escapeShellArg name})
+              listed=$((listed + 1))
+              ${lib.concatStrings (
+                lib.mapAttrsToList (upstream: pinned: ''
+                  body=''${body//${lib.escapeShellArg pinned}/${lib.escapeShellArg upstream}}
+                '') module.fromTheStore
+              )}
+              ;;
+          '') remotePlayModules
+        )}
+      esac
+      [ "$shipped" = "$body" ] \
+        || { echo "share/mako-render/mako_remote_play/$name differs from upstream's in more than the store paths remotePlayModules in package.nix names"; exit 1; }
+    done
+    [ "$listed" = ${toString (lib.length (lib.attrNames remotePlayModules))} ] \
+      || { echo "of the modules remotePlayModules names, $listed are installed"; exit 1; }
     touch "$out"
   '';
 
@@ -501,6 +529,39 @@ in
         fi
         echo "the Vulkan driver mako-fg-host is given: $VK_DRIVER_FILES"
         MAKO_FG_HOST=$host ./start-mako-fg-host
+        touch "$out"
+      '';
+}
+// lib.optionalAttrs stdenv.hostPlatform.isx86_64 {
+  remote-play-in-steam-environment =
+    runCommand "mako-renderer-remote-play-in-steam-environment" { }
+      ''
+        export HOME="$TMPDIR/home"
+        mkdir -p "$HOME"
+        core=${mako-renderer}/share/mako-render/mako_remote_play/remote_play_core.py
+        python=$(sed -n 's/^HOST_PYTHON = "\(.*\)"$/\1/p' "$core")
+        loader=$(sed -n 's/^HOST_LOADER = "\(.*\)"$/\1/p' "$core")
+        [ -n "$python" ] && [ -n "$loader" ] \
+          || { echo "$core names no HOST_PYTHON or HOST_LOADER, so this check reads the wrong file"; exit 1; }
+        echo "the Remote Play override runs $python, through $loader in Steam's runtime container"
+        echo "this build runs as $(id -u) with uid map $(tr -s ' ' <<<"$(cat /proc/self/uid_map)")"
+        for setting in /proc/sys/user/max_user_namespaces /proc/sys/kernel/unprivileged_userns_clone /proc/sys/kernel/apparmor_restrict_unprivileged_userns; do
+          if [ -r "$setting" ]; then echo "$setting: $(cat "$setting")"; fi
+        done
+        status=0
+        probe=$(${steam-run-free}/bin/steam-run ${bash}/bin/bash -c '
+          for path in "$@"; do
+            if [ -e "$path" ]; then echo "present: $path"; else echo "absent: $path"; fi
+          done
+          "$1" -I -c "import fcntl, hashlib, tomllib; assert hasattr(hashlib, \"file_digest\")" \
+            && echo "the store Python runs inside Steam'"'"'s environment"
+        ' probe "$python" "$loader" ${mako-renderer}/bin/mako-launch /usr/bin/python3 /lib64/ld-linux-x86-64.so.2 /usr/bin/env 2>&1) || status=$?
+        echo "$probe"
+        [ "$status" = 0 ] \
+          || { echo "steam-run-free, nixpkgs' Steam environment without the Steam client, exited $status in the build sandbox"; exit 1; }
+        grep -qx "present: $python" <<<"$probe" && grep -qx "present: ${mako-renderer}/bin/mako-launch" <<<"$probe" \
+          && grep -qx "the store Python runs inside Steam's environment" <<<"$probe" \
+          || { echo "inside Steam's environment the store paths the Remote Play override names are not usable"; exit 1; }
         touch "$out"
       '';
 }

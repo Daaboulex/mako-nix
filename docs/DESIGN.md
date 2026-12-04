@@ -57,11 +57,24 @@ command the caller gives it. `mako-vrr-lease` looks for `gamescopectl`,
 as unavailable without them; they have to be the ones of the running
 Gamescope and systemd.
 
-`mako-remote-play` replaces Steam's streaming client with a script that runs
-the system's `/usr/bin/python3`, through `/lib64/ld-linux-x86-64.so.2` inside
-Steam's runtime container, and it checks for that Python before it writes
-anything. Those paths stay upstream's: a store path in their place would have
-to exist inside Steam's container, which no check here can show.
+`mako-remote-play` replaces Steam's streaming client with a Python script
+and first checks that its Python runs. Upstream names the system's
+`/usr/bin/python3`, and for the client Steam starts in its runtime container
+(`steamrt64`) runs it through `/lib64/ld-linux-x86-64.so.2` with the system's
+library folders; NixOS has neither, so activation stopped at that check with
+"Remote Play requires a working system Python 3.11 or newer". The package
+names the store's Python, dynamic linker and C library there, and the store's
+`env` and Python in the replacement script; the container's start script
+tries the store's Python after the host's under `/run/host` and before the
+container's own, upstream's two choices, which stay.
+
+Steam on NixOS runs in nixpkgs' Steam environment, a bubblewrap container
+that binds `/nix`, and `remote-play-in-steam-environment` runs the store's
+Python there. Whether Steam's own runtime container for the `steamrt64`
+client also shows `/nix/store` is a question for a real machine; where it
+does not, the start script falls back to upstream's choices and, finding no
+Python, starts the original client without MAKO, as upstream does. Upstream
+builds the Remote Play helper for x86_64 only.
 
 ## Vulkan headers
 
