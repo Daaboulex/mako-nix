@@ -12,10 +12,16 @@
   runCommand,
   runCommandCC,
   stdenv,
+  upstreamReleaseFilesLeftOut,
   vulkan-tools,
   withMakoFg,
 }:
 let
+  releaseFilesLeftOut = lib.concatStringsSep " " (
+    lib.mapAttrsToList (
+      pattern: reason: "[${lib.escapeShellArg pattern}]=${lib.escapeShellArg reason}"
+    ) upstreamReleaseFilesLeftOut
+  );
   scriptSources = lib.concatStringsSep " " (
     lib.mapAttrsToList (
       name: script: "[${lib.escapeShellArg name}]=${lib.escapeShellArg script.source}"
@@ -176,6 +182,46 @@ in
           || { echo "$answer"; cat "$TMPDIR/remote-play.err"; echo "with nothing on PATH, mako-remote-play status printed no status"; exit 1; }
         touch "$out"
       '';
+
+  installed-as-upstream-release = runCommand "mako-renderer-installed-as-upstream-release" { } ''
+    release=$(awk '
+      /^[[:space:]]*required_paths[+]?=[(]$/ { inside = 1; next }
+      inside && /^[[:space:]]*[)]/ { inside = 0 }
+      inside && match($0, /"[^"]+"/) { print substr($0, RSTART + 1, RLENGTH - 2) }
+    ' ${mako-renderer.src}/engine/scripts/package-local.sh)
+    [ -n "$release" ] || { echo "engine/scripts/package-local.sh lists no required_paths, so this check reads the wrong file"; exit 1; }
+    declare -A leftOut=(${releaseFilesLeftOut})
+    declare -A matched=()
+    wrong=0
+    while IFS= read -r path; do
+      reason=
+      for pattern in "''${!leftOut[@]}"; do
+        case "$path" in
+          $pattern)
+            reason=''${leftOut[$pattern]}
+            matched[$pattern]=1
+            ;;
+        esac
+      done
+      if [ -n "$reason" ]; then
+        if [ -e "${mako-renderer}/$path" ]; then
+          echo "$path is installed although upstreamReleaseFilesLeftOut leaves it out: $reason"
+          wrong=1
+        fi
+      elif [ ! -e "${mako-renderer}/$path" ]; then
+        echo "upstream's release installs $path and this package does not, and upstreamReleaseFilesLeftOut in package.nix gives no reason"
+        wrong=1
+      fi
+    done <<<"$release"
+    for pattern in "''${!leftOut[@]}"; do
+      [ -n "''${matched[$pattern]:-}" ] || {
+        echo "upstreamReleaseFilesLeftOut leaves out $pattern, which matches nothing upstream's release installs"
+        wrong=1
+      }
+    done
+    [ "$wrong" = 0 ] || exit 1
+    touch "$out"
+  '';
 
   loader-loads-layers =
     runCommand "mako-renderer-loader-loads-layers" { nativeBuildInputs = [ vulkan-tools ]; }
