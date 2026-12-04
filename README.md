@@ -24,9 +24,9 @@ One package, `mako-renderer`, built from upstream source:
   benchmarks.
 - `mako-diagnostics`, `mako-remote-play` and `mako-vrr-lease`, upstream's
   helper scripts.
-- On `x86_64-linux`, the Shaders feature: upstream's build of vkBasalt, built
-  here from source, with its shaders and `mako-shader-tool`. `mako-launch`
-  runs it after the Renderer for one game.
+- The Shaders feature: upstream's build of vkBasalt, built here from source,
+  with its shaders and `mako-shader-tool`. `mako-launch` runs it after the
+  Renderer for one game.
 
 On `x86_64-linux` the package also holds MAKO FG, the default frame generation
 model. It is a separate program that upstream publishes as a binary, and it is
@@ -115,9 +115,6 @@ explains every setting.
 - On `aarch64-linux` there are no 32-bit layers.
 - On `aarch64-linux` there is no MAKO FG. Frame generation there needs the
   Lossless Scaling model.
-- On `aarch64-linux` there is no Shaders feature. `mako-launch` turns it on
-  only with a 64-bit and a 32-bit x86 vkBasalt, so `ENABLE_VKBASALT=1` has no
-  effect there.
 - Native Steam Remote Play, which `mako-ui` turns on through
   `mako-remote-play`, does not turn on: it runs the system's
   `/usr/bin/python3` from inside Steam, and NixOS has none. Upstream builds it

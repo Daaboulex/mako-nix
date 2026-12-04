@@ -47,15 +47,22 @@ let
     "libnvidia-ml.so.1" =
       "NVIDIA's management library comes with NVIDIA's driver and must match the running kernel module";
   };
-  layersDeclared =
-    lib.concatMap (architecture: [
+  layersDeclared = lib.concatMap (
+    architecture:
+    [
       "VK_LAYER_MAKO_render:${architecture}"
       "VK_LAYER_MAKO_spatial_scaling:${architecture}"
-    ]) ([ "64" ] ++ lib.optional withLayer32 "32")
-    ++ lib.optionals withShaders [
-      "VK_LAYER_VKBASALT_post_processing:64"
-      "VK_LAYER_VKBASALT_post_processing:32"
-    ];
+    ]
+    ++ lib.optional withShaders "VK_LAYER_VKBASALT_post_processing:${architecture}"
+  ) ([ "64" ] ++ lib.optional withLayer32 "32");
+  patchedUpstream = ''
+    cp -r --no-preserve=mode ${mako-renderer.src} upstream
+    for patch in ${
+      lib.concatMapStringsSep " " (patch: lib.escapeShellArg "${patch}") mako-renderer.patches
+    }; do
+      patch -p1 -d upstream -i "$patch"
+    done
+  '';
   insertedLayer = ''
     inserted() {
       sed -n "s/.*Insert instance layer \"$1\" (\(.*\))\$/\1/p" <<<"$2" | while IFS= read -r path; do
@@ -131,6 +138,7 @@ in
       [ -n "''${sources[$name]:-}" ] \
         || { echo "bin/$name is a script that installedScripts in package.nix does not name, so nothing here checks its interpreter or the commands it runs"; exit 1; }
     done
+    ${patchedUpstream}
     ${lib.concatStrings (
       lib.mapAttrsToList (name: script: ''
         installed=${mako-renderer}/bin/${name}
@@ -142,7 +150,7 @@ in
           *) echo "bin/${name} starts with #!$interpreter, which is not a program in the store"; exit 1 ;;
         esac
         [ -x "$interpreter" ] || { echo "bin/${name} names $interpreter as its interpreter, which is not an executable file"; exit 1; }
-        shipped=$(tail -n +2 ${mako-renderer.src}/${script.source})
+        shipped=$(tail -n +2 upstream/${script.source})
         [ -n "$shipped" ] || { echo "upstream's ${script.source} is empty, so this check reads the wrong file"; exit 1; }
         body=$(tail -n +2 "$installed")
         ${lib.concatStrings (
@@ -151,7 +159,7 @@ in
           '') script.commandsFromTheStore
         )}
         [ "$shipped" = "$body" ] \
-          || { echo "bin/${name} differs from upstream's ${script.source} below its interpreter line in more than the store paths of the commands installedScripts names"; exit 1; }
+          || { echo "bin/${name} differs from upstream's ${script.source}, with the package's source patches applied, below its interpreter line in more than the store paths of the commands installedScripts names"; exit 1; }
       '') installedScripts
     )}
     touch "$out"

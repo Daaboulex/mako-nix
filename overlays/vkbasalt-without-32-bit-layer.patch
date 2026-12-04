@@ -1,0 +1,43 @@
+--- a/engine/scripts/mako-launch
++++ b/engine/scripts/mako-launch
+@@ -504,19 +504,22 @@
+ mako_vkbasalt_layer_path="$mako_install_prefix/share/mako-render/vulkan/vkbasalt.d"
+ mako_vkbasalt_library64="$mako_install_prefix/lib/vkbasalt/libvkbasalt.so"
+ mako_vkbasalt_library32="$mako_install_prefix/lib32/vkbasalt/libvkbasalt.so"
+-if [[ ! -r "$mako_vkbasalt_layer_path/vkBasalt.json" ||
+-        ! -r "$mako_vkbasalt_layer_path/vkBasalt.x86.json" ||
+-        ! -r "$mako_vkbasalt_library64" ||
+-        ! -r "$mako_vkbasalt_library32" ]]; then
++mako_vkbasalt_renderer32="$mako_install_prefix/lib32/libmako-render.so"
++mako_vkbasalt_payload_ready() {
++    [[ -r "$mako_vkbasalt_layer_path/vkBasalt.json" && -r "$mako_vkbasalt_library64" ]] || return 1
++    if [[ -e "$mako_vkbasalt_renderer32" || -e "$mako_vkbasalt_layer_path/vkBasalt.x86.json" ||
++            -e "$mako_vkbasalt_library32" ]]; then
++        [[ -r "$mako_vkbasalt_layer_path/vkBasalt.x86.json" && -r "$mako_vkbasalt_library32" ]] || return 1
++    fi
++}
++if ! mako_vkbasalt_payload_ready; then
+     mako_vkbasalt_layer_path="$mako_data_home/mako-render/vulkan/vkbasalt.d"
+     mako_vkbasalt_library64="$mako_data_home/../lib/vkbasalt/libvkbasalt.so"
+     mako_vkbasalt_library32="$mako_data_home/../lib32/vkbasalt/libvkbasalt.so"
++    mako_vkbasalt_renderer32="$mako_data_home/../lib32/libmako-render.so"
+ fi
+ if [[ "$mako_vkbasalt_requested" == 1 && "${DISABLE_MAKO:-0}" != 1 ]]; then
+-    if [[ ! -r "$mako_vkbasalt_layer_path/vkBasalt.json" ||
+-            ! -r "$mako_vkbasalt_layer_path/vkBasalt.x86.json" ||
+-            ! -r "$mako_vkbasalt_library64" ||
+-            ! -r "$mako_vkbasalt_library32" ]]; then
++    if ! mako_vkbasalt_payload_ready; then
+         echo "mako-launch: private 64-bit/32-bit vkBasalt payload is unavailable; continuing with MAKO Renderer only." >&2
+     elif [[ -n "$mako_vkbasalt_config" && ! -r "$mako_vkbasalt_config" ]]; then
+         echo "mako-launch: vkBasalt config is not readable: $mako_vkbasalt_config; continuing with MAKO Renderer only." >&2
+@@ -775,7 +778,8 @@
+ unset mako_steam_overlay_preload_filter_requested mako_disable_steam_overlay
+ unset mako_launcher_dir mako_install_prefix mako_data_home mako_implicit_layer_path
+ unset mako_existing_instance_layers mako_vkbasalt_layer_path
+-unset mako_vkbasalt_library64 mako_vkbasalt_library32
++unset mako_vkbasalt_library64 mako_vkbasalt_library32 mako_vkbasalt_renderer32
++unset -f mako_vkbasalt_payload_ready
+ unset mako_vkbasalt_requested mako_vkbasalt_config
+ unset mako_steam_overlay_layer_dir mako_steam_overlay_layer
+ unset mako_steam_overlay_layers mako_gamescope_session mako_flatpak_launch

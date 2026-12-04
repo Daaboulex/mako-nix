@@ -27,7 +27,7 @@
   mako-fg ? callPackage ./mako-fg.nix { },
   withMakoFg ? clangStdenv.hostPlatform.isx86_64,
   withLayer32 ? clangStdenv.hostPlatform.isx86_64,
-  withShaders ? clangStdenv.hostPlatform.isx86_64,
+  withShaders ? !layers32Only,
   layers32Only ? false,
   sourcePatches ? [ ],
   makoFgHostLauncher ? null,
@@ -149,10 +149,8 @@ let
       }
     else
       {
-        "*/vkbasalt/*" =
-          "mako-launch turns Shaders on only with a 64-bit and a 32-bit x86 vkBasalt, which exist beside an x86_64-linux package only";
-        "*/vkbasalt.d/*" =
-          "mako-launch turns Shaders on only with a 64-bit and a 32-bit x86 vkBasalt, which exist beside an x86_64-linux package only";
+        "*/vkbasalt/*" = "withShaders is off";
+        "*/vkbasalt.d/*" = "withShaders is off";
       }
   )
   // lib.optionalAttrs (!withLayer32) {
@@ -197,8 +195,8 @@ assert lib.assertMsg (withLayer32 -> clangStdenv.hostPlatform.isx86_64)
 assert lib.assertMsg
   (layers32Only -> clangStdenv.hostPlatform.isi686 && !withLayer32 && !withMakoFg)
   "mako-renderer: layers32Only builds the two layers alone for i686-linux, as the 32-bit half of an x86_64-linux package, and takes neither withLayer32 nor withMakoFg";
-assert lib.assertMsg (withShaders -> clangStdenv.hostPlatform.isx86_64 && !layers32Only)
-  "mako-renderer: mako-launch turns Shaders on only with a 64-bit and a 32-bit x86 vkBasalt, which exist beside an x86_64-linux package only, so withShaders cannot be set on ${clangStdenv.hostPlatform.system}${lib.optionalString layers32Only " or with layers32Only"}";
+assert lib.assertMsg (withShaders -> !layers32Only)
+  "mako-renderer: layers32Only builds the two Renderer layers alone; the 64-bit package carries vkBasalt for both sizes, so withShaders cannot be set with it";
 clangStdenv.mkDerivation (finalAttrs: {
   pname = if layers32Only then "mako-renderer-layers32" else "mako-renderer";
   inherit version src;
@@ -321,14 +319,18 @@ clangStdenv.mkDerivation (finalAttrs: {
   ''
   + lib.optionalString withShaders ''
     install -Dm755 ${vkbasalt}/lib/libvkbasalt.so "$out/lib/vkbasalt/libvkbasalt.so"
-    install -Dm755 ${vkbasalt32}/lib/libvkbasalt.so "$out/lib32/vkbasalt/libvkbasalt.so"
     install -Dm755 -t "$out/bin" ${vkbasalt}/bin/mako-shader-tool
     shaders=$out/share/mako-render/vulkan/vkbasalt.d
     mkdir -p "$shaders"
     jq '.layer.library_path = "../../../../lib/vkbasalt/libvkbasalt.so"' \
       ${vkbasalt}/share/vulkan/implicit_layer.d/vkBasalt.x86_64.json >"$shaders/vkBasalt.json"
+  ''
+  + lib.optionalString (withShaders && withLayer32) ''
+    install -Dm755 ${vkbasalt32}/lib/libvkbasalt.so "$out/lib32/vkbasalt/libvkbasalt.so"
     jq '.layer.library_path = "../../../../lib32/vkbasalt/libvkbasalt.so"' \
       ${vkbasalt32}/share/vulkan/implicit_layer.d/vkBasalt.x86.json >"$shaders/vkBasalt.x86.json"
+  ''
+  + lib.optionalString withShaders ''
     install -Dm644 -t "$out/share/doc/mako-render/vkbasalt" \
       ${vkbasalt}/share/doc/vkbasalt/LICENSE ${vkbasalt}/share/doc/vkbasalt/RESHade-LICENSE.md
     install -Dm644 ${src}/engine/vkbasalt-release.json "$out/share/doc/mako-render/vkbasalt/MAKO-PIN.json"
