@@ -1,0 +1,37 @@
+--- a/engine/scripts/mako-vrr-lease
++++ b/engine/scripts/mako-vrr-lease
+@@ -90,14 +90,32 @@
+         return {}
+ 
+ 
++def lock_device(path: Path) -> tuple[int, int] | None:
++    """Name a lock's device as /proc/locks does: by its mount, which a btrfs subvolume hides from stat."""
++    descriptor = os.open(path, os.O_PATH | os.O_CLOEXEC | os.O_NOFOLLOW)
++    try:
++        info = Path(f"/proc/self/fdinfo/{descriptor}").read_text()
++    finally:
++        os.close(descriptor)
++    mount = next((line.split()[1] for line in info.splitlines() if line.startswith("mnt_id:")), None)
++    for line in Path("/proc/self/mountinfo").read_text().splitlines():
++        fields = line.split()
++        if fields[0] == mount:
++            major, minor = fields[2].split(":")
++            return int(major), int(minor)
++    return None
++
++
+ def namespace_publisher(path: Path, pid: int, tick: int,
+                         owners: dict[tuple[int, int, int], int]) -> int | None:
+     """Require a held Renderer lock, UID, start tick, and namespace PID."""
+     try:
+-        lock = path.with_name(path.name + ".lock").lstat()
++        lock_path = path.with_name(path.name + ".lock")
++        lock = lock_path.lstat()
+         if not stat.S_ISREG(lock.st_mode) or lock.st_uid != os.geteuid():
+             return None
+-        host_pid = owners.get((os.major(lock.st_dev), os.minor(lock.st_dev), lock.st_ino))
++        device = lock_device(lock_path)
++        host_pid = None if device is None else owners.get((*device, lock.st_ino))
+         if host_pid is None or Path(f"/proc/{host_pid}").stat().st_uid != os.geteuid():
+             return None
+         identity = process_identity(host_pid)
