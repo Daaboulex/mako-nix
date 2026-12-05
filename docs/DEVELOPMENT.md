@@ -29,14 +29,14 @@ come from the packaging standard, and travel with the package as
 | `libraries-opened-by-name` | Every library name in the Renderer's source is found through the RUNPATH of the layers, `mako-cli` and `mako-ui` |
 | `scripts-as-upstream` | Every script in `bin/` is named in `installedScripts` in [package.nix](../package.nix), starts with an interpreter in the store, and is upstream's file, with the package's source patches, below that line apart from the store paths named there; the Remote Play modules are upstream's apart from the store paths `remotePlayModules` names |
 | `scripts-without-path` | `mako-launch`, `mako-diagnostics`, `mako-vrr-lease` and `mako-remote-play` run with nothing on `PATH`; on `x86_64-linux` this includes `mako-launch` reading a MangoHud `fps_limit` |
-| `remote-play-in-steam-environment` | Inside nixpkgs' Steam environment, run with `steam-run-free`, the Python and dynamic linker the Remote Play override names and `mako-launch` exist and that Python runs; it prints what exists there and the namespace settings of the build |
+| `remote-play-runs-without-a-host` | The Remote Play module names its loader, libraries and Python in the store, and they run with an empty environment where no host Python or library directory exists |
+| `layers32-build-without-qt` | No 32-bit Qt reaches the build of the 32-bit layers, which build without `mako-ui` |
 | `mako-fg-unmodified` | The installed MAKO FG program and model equal the downloaded release, and its licence and notices are installed |
 | `mako-fg-host-libraries` | Every library `mako-fg-host` declares, and the Vulkan loader it opens, is in the library path it is started with |
 | `mako-fg-host-starts` | `mako-fg-host`, started the way the Renderer starts it, answers in the Renderer's protocol and finds a Vulkan device |
 | `mako-fg-host-starts-for-32-bit-games` | The Renderer's own MAKO FG code, from the 32-bit layer build and run in a 32-bit program, starts `mako-fg-host`, which answers and lists a Vulkan device |
-| `layers32-build-without-qt` | No 32-bit Qt reaches the build of the 32-bit layers, which build without `mako-ui` |
 
-The four MAKO FG checks, `loader-loads-32-bit-layers`, `layers32-build-without-qt` and `remote-play-in-steam-environment` exist on `x86_64-linux` only.
+The four MAKO FG checks, `loader-loads-32-bit-layers` and `layers32-build-without-qt` exist on `x86_64-linux` only.
 
 `libraries-opened-by-name` does not look for `librenderdoc.so` or
 `libvkbasalt.so`: the Renderer only asks whether a debugger or vkBasalt already

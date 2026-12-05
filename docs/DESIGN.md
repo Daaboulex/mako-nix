@@ -69,8 +69,9 @@ tries the store's Python after the host's under `/run/host` and before the
 container's own, upstream's two choices, which stay.
 
 Steam on NixOS runs in nixpkgs' Steam environment, a bubblewrap container
-that binds `/nix`, and `remote-play-in-steam-environment` runs the store's
-Python there. Whether Steam's own runtime container for the `steamrt64`
+that binds `/nix`, and `remote-play-runs-without-a-host` shows that the
+store's loader, libraries and Python the module names run with nothing from
+a host, so `/nix/store` is all a container must show. Whether Steam's own runtime container for the `steamrt64`
 client also shows `/nix/store` is a question for a real machine; where it
 does not, the start script falls back to upstream's choices and, finding no
 Python, starts the original client without MAKO, as upstream does. Upstream

@@ -1,7 +1,6 @@
 {
   lib,
   addDriverRunpath,
-  bash,
   binutils,
   coreutils,
   installedScripts,
@@ -16,7 +15,6 @@
   runCommand,
   runCommandCC,
   stdenv,
-  steam-run-free,
   upstreamReleaseFilesLeftOut,
   vulkan-headers,
   vulkan-tools,
@@ -539,36 +537,25 @@ in
         touch "$out"
       '';
 }
-// lib.optionalAttrs stdenv.hostPlatform.isx86_64 {
-  remote-play-in-steam-environment =
-    runCommand "mako-renderer-remote-play-in-steam-environment" { }
-      ''
-        export HOME="$TMPDIR/home"
-        mkdir -p "$HOME"
-        core=${mako-renderer}/share/mako-render/mako_remote_play/remote_play_core.py
-        python=$(sed -n 's/^HOST_PYTHON = "\(.*\)"$/\1/p' "$core")
-        loader=$(sed -n 's/^HOST_LOADER = "\(.*\)"$/\1/p' "$core")
-        [ -n "$python" ] && [ -n "$loader" ] \
-          || { echo "$core names no HOST_PYTHON or HOST_LOADER, so this check reads the wrong file"; exit 1; }
-        echo "the Remote Play override runs $python, through $loader in Steam's runtime container"
-        echo "this build runs as $(id -u) with uid map $(tr -s ' ' <<<"$(cat /proc/self/uid_map)")"
-        for setting in /proc/sys/user/max_user_namespaces /proc/sys/kernel/unprivileged_userns_clone /proc/sys/kernel/apparmor_restrict_unprivileged_userns; do
-          if [ -r "$setting" ]; then echo "$setting: $(cat "$setting")"; fi
-        done
-        status=0
-        probe=$(${steam-run-free}/bin/steam-run ${bash}/bin/bash -c '
-          for path in "$@"; do
-            if [ -e "$path" ]; then echo "present: $path"; else echo "absent: $path"; fi
-          done
-          "$1" -I -c "import fcntl, hashlib, tomllib; assert hasattr(hashlib, \"file_digest\")" \
-            && echo "the store Python runs inside Steam'"'"'s environment"
-        ' probe "$python" "$loader" ${mako-renderer}/bin/mako-launch /usr/bin/python3 /lib64/ld-linux-x86-64.so.2 /usr/bin/env 2>&1) || status=$?
-        echo "$probe"
-        [ "$status" = 0 ] \
-          || { echo "steam-run-free, nixpkgs' Steam environment without the Steam client, exited $status in the build sandbox"; exit 1; }
-        grep -qx "present: $python" <<<"$probe" && grep -qx "present: ${mako-renderer}/bin/mako-launch" <<<"$probe" \
-          && grep -qx "the store Python runs inside Steam's environment" <<<"$probe" \
-          || { echo "inside Steam's environment the store paths the Remote Play override names are not usable"; exit 1; }
-        touch "$out"
-      '';
+// {
+  remote-play-runs-without-a-host = runCommand "mako-renderer-remote-play-runs-without-a-host" { } ''
+    core=${mako-renderer}/share/mako-render/mako_remote_play/remote_play_core.py
+    python=$(sed -n 's/^HOST_PYTHON = "\(.*\)"$/\1/p' "$core")
+    loader=$(sed -n 's/^HOST_LOADER = "\(.*\)"$/\1/p' "$core")
+    libraries=$(sed -n 's/^HOST_LIBRARIES = ("\(.*\)",)$/\1/p' "$core")
+    [ -n "$python" ] && [ -n "$loader" ] && [ -n "$libraries" ] \
+      || { echo "$core names no single HOST_PYTHON, HOST_LOADER and HOST_LIBRARIES, so this check reads the wrong file"; exit 1; }
+    for path in "$python" "$loader" "$libraries"; do
+      case $path in
+      /nix/store/*) ;;
+      *) echo "$core names $path, a host path that a Steam runtime container does not carry"; exit 1 ;;
+      esac
+    done
+    for host in /usr/bin/python3 /usr/lib /lib64; do
+      [ ! -e "$host" ] || { echo "$host exists here, so a run here cannot show that the module needs nothing from a host"; exit 1; }
+    done
+    env -i "$loader" --library-path "$libraries" "$python" -I -c 'import fcntl, hashlib, tomllib; assert hasattr(hashlib, "file_digest")' \
+      || { echo "the store loader, libraries and Python the Remote Play module names do not run on their own"; exit 1; }
+    touch "$out"
+  '';
 }
