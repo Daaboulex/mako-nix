@@ -400,6 +400,13 @@ in
       '';
 }
 // lib.optionalAttrs withLayer32 {
+  layers32-build-without-qt = runCommand "mako-renderer-layers32-build-without-qt" { } ''
+    if grep -o '/nix/store/[a-z0-9]*-qt[a-z0-9]*-[0-9][^"]*' ${layers32.drvPath} | sort -u | grep .; then
+      echo "the 32-bit layers build without mako-ui, so no 32-bit Qt may reach their build; the paths above do"
+      exit 1
+    fi
+    touch "$out"
+  '';
   loader-loads-32-bit-layers =
     pkgsi686Linux.runCommandCC "mako-renderer-loader-loads-32-bit-layers"
       {

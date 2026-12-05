@@ -361,9 +361,13 @@ clangStdenv.mkDerivation (finalAttrs: {
     export HOME="$TMPDIR/home" XDG_RUNTIME_DIR="$TMPDIR/runtime"
     mkdir -p "$HOME" "$XDG_RUNTIME_DIR"
     chmod 700 "$XDG_RUNTIME_DIR"
+  ''
+  + lib.optionalString (!layers32Only) ''
     export QT_QPA_PLATFORM=offscreen
     export QT_PLUGIN_PATH=${qt6.qtbase}/${qt6.qtbase.qtPluginPrefix}
     export QML_IMPORT_PATH=${qt6.qtdeclarative}/${qt6.qtbase.qtQmlPrefix}
+  ''
+  + ''
     export FONTCONFIG_FILE=${makeFontsConf { fontDirectories = [ dejavu_fonts ]; }}
     registered=$(ctest --show-only=json-v1 | jq -r '.tests[].name')
     for name in ${lib.escapeShellArgs (lib.attrNames upstreamTestsNotRun)}; do
