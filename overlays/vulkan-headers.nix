@@ -1,7 +1,6 @@
 {
   meta = {
     reason = "MAKO Renderer packages compile against Vulkan-Headers 1.4.365 or newer, the revision its engine/vulkan-headers-revision.txt names, and refuse older headers at configure; nixpkgs carries 1.4.363";
-    added = "2026-11-15";
     upstream = "https://github.com/eugeniosegala/MAKO/blob/render-v5.0.0/engine/vulkan-headers-revision.txt";
   };
   dropWhenBuilds = pkgs: pkgs.mako-renderer;
