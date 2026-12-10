@@ -1,0 +1,61 @@
+--- a/engine/mako-backend/tests/dll_inspection_tests.cpp
++++ b/engine/mako-backend/tests/dll_inspection_tests.cpp
+@@ -11,6 +11,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <chrono>
+ #include <cstddef>
+ #include <cstdint>
+ #include <cstring>
+@@ -23,9 +24,12 @@
+ #include <span>
+ #include <stdexcept>
+ #include <string>
++#include <thread>
+ #include <unordered_map>
++#include <utility>
+ #include <vector>
+ 
++#include <sys/stat.h>
+ #include <unistd.h>
+ 
+ namespace {
+@@ -147,6 +151,21 @@
+             throw std::runtime_error("failed to write synthetic DLL fixture");
+     }
+ 
++    void waitUntilChangeTimeMoves(const std::filesystem::path& path) {
++        const auto changeTime = [&path] {
++            struct stat status{};
++            if (::stat(path.c_str(), &status) != 0)
++                throw std::runtime_error("failed to stat synthetic DLL fixture");
++            return std::pair{status.st_ctim.tv_sec, status.st_ctim.tv_nsec};
++        };
++        const auto written = changeTime();
++        const auto modified = std::filesystem::last_write_time(path);
++        while (changeTime() == written) {
++            std::this_thread::sleep_for(std::chrono::milliseconds(1));
++            std::filesystem::last_write_time(path, modified);
++        }
++    }
++
+     class TemporaryDirectory {
+     public:
+         TemporaryDirectory() : path(
+@@ -581,6 +600,7 @@
+             "DLL fingerprints were not emitted");
+ 
+         const auto oldTime = std::filesystem::last_write_time(firstPath);
++        waitUntilChangeTimeMoves(firstPath);
+         writeFile(firstPath, syntheticPe(
+             {3U, 2U, 1U}, {
+                 .extraRootResource = true,
+@@ -688,6 +708,7 @@
+                 "SDR and HDR cache entries must remain distinct without retranslating");
+         }
+         const auto modelTime = std::filesystem::last_write_time(modelPath);
++        waitUntilChangeTimeMoves(modelPath);
+         model[0x300U] = 0U;
+         writeFile(modelPath, model);
+         std::filesystem::last_write_time(modelPath, modelTime);
