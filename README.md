@@ -76,6 +76,15 @@ To leave MAKO FG out and get a package under a free licence only:
 }
 ```
 
+To leave out the 32-bit layers, and with them every 32-bit build, when no
+32-bit game will use the Renderer:
+
+```nix
+{
+  environment.systemPackages = [ (pkgs.mako-renderer.override { withLayer32 = false; }) ];
+}
+```
+
 To try the programs without installing:
 
 ```bash
