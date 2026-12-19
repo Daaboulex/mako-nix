@@ -36,7 +36,7 @@
   makoFgHostLauncher ? null,
 }:
 let
-  tag = "render-v5.5.0";
+  tag = "render-v5.8.0";
   version = lib.removePrefix "render-v" tag;
   src = fetchFromGitHub {
     owner = "eugeniosegala";
@@ -59,7 +59,7 @@ let
       mkdir "$out/vkbasalt"
       tar -xzf "$TMPDIR/vkbasalt.tar.gz" -C "$out/vkbasalt" --strip-components=1
     '';
-    hash = "sha256-7FDFTKG4DdT4jFs8735KSQ+drmS9oJuTCgeoilG5tVA=";
+    hash = "sha256-FgoUN451X8ITx8lBgzje2X65ytDJ6oFEvhaqkHYeP8c=";
   };
   vkbasaltArguments = {
     inherit vulkan-headers;
