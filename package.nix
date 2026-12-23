@@ -103,6 +103,10 @@ let
     wayland
   ];
   layerDirectory = if layers32Only then "lib32" else "lib";
+  optimizerArchivesTheBackendLinks = [
+    "mako-backend/spirv-tools/source/opt/libSPIRV-Tools-opt.a"
+    "mako-backend/spirv-tools/source/libSPIRV-Tools.a"
+  ];
   binariesThatOpenLibrariesByName = [
     "${layerDirectory}/libmako-render.so"
     "${layerDirectory}/libmako-render-scaling.so"
@@ -411,9 +415,15 @@ clangStdenv.mkDerivation (finalAttrs: {
     runHook postCheck
   '';
 
-  postInstall = lib.optionalString (!layers32Only) ''
-    rm "$out/bin/mako-installer" "$out/share/applications/io.github.eugeniosegala.mako.uninstaller.desktop"
-  '';
+  postInstall =
+    if layers32Only then
+      ''
+        install -Dm644 -t "$out/lib32" ${lib.escapeShellArgs optimizerArchivesTheBackendLinks}
+      ''
+    else
+      ''
+        rm "$out/bin/mako-installer" "$out/share/applications/io.github.eugeniosegala.mako.uninstaller.desktop"
+      '';
 
   postFixup = ''
     for binary in ${lib.escapeShellArgs binariesThatOpenLibrariesByName}; do
