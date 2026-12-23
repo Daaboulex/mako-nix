@@ -36,7 +36,7 @@
   makoFgHostLauncher ? null,
 }:
 let
-  tag = "render-v5.5.0";
+  tag = "render-v5.9.0";
   version = lib.removePrefix "render-v" tag;
   src = fetchFromGitHub {
     owner = "eugeniosegala";
@@ -58,8 +58,35 @@ let
       curl --fail --silent --show-error --location --retry 3 --cacert ${cacert}/etc/ssl/certs/ca-bundle.crt --output "$TMPDIR/vkbasalt.tar.gz" "https://github.com/$repository/archive/$commit.tar.gz"
       mkdir "$out/vkbasalt"
       tar -xzf "$TMPDIR/vkbasalt.tar.gz" -C "$out/vkbasalt" --strip-components=1
+
+      prepare=$out/engine/scripts/prepare-lsfg-fp16-tools.sh
+      pinned() {
+        local value
+        value=$(sed -n "s/^$1=\([0-9a-f]*\)$/\1/p" "$prepare")
+        if [[ ! $value =~ ^[0-9a-f]{$2}$ ]]; then
+          echo "engine/scripts/prepare-lsfg-fp16-tools.sh no longer sets $1 to $2 hex digits"
+          exit 1
+        fi
+        printf '%s' "$value"
+      }
+      if [ -e "$out/lsfg-fp16-tools" ]; then
+        echo "MAKO now has lsfg-fp16-tools at its root, where this source puts the optimizer sources its script pins"
+        exit 1
+      fi
+      toolsCommit=$(pinned tools_commit 40)
+      headersCommit=$(pinned headers_commit 40)
+      toolsSha=$(pinned tools_sha 64)
+      headersSha=$(pinned headers_sha 64)
+      fetchPinned() {
+        curl --fail --silent --show-error --location --retry 3 --cacert ${cacert}/etc/ssl/certs/ca-bundle.crt --output "$TMPDIR/$1.tar.gz" "https://codeload.github.com/KhronosGroup/$1/tar.gz/$2"
+        printf '%s  %s\n' "$3" "$TMPDIR/$1.tar.gz" | sha256sum --check
+        mkdir -p "$4"
+        tar -xzf "$TMPDIR/$1.tar.gz" -C "$4" --strip-components=1
+      }
+      fetchPinned SPIRV-Tools "$toolsCommit" "$toolsSha" "$out/lsfg-fp16-tools"
+      fetchPinned SPIRV-Headers "$headersCommit" "$headersSha" "$out/lsfg-fp16-tools/external/spirv-headers"
     '';
-    hash = "sha256-7FDFTKG4DdT4jFs8735KSQ+drmS9oJuTCgeoilG5tVA=";
+    hash = "sha256-nTUGpRZr6NlQDcamB95QvHDhqO8oD1doEZKjw13fWT8=";
   };
   vkbasaltArguments = {
     inherit vulkan-headers;
@@ -279,6 +306,7 @@ clangStdenv.mkDerivation (finalAttrs: {
   nativeBuildInputs = [
     cmake
     ninja
+    python3
   ]
   ++ lib.optional (!layers32Only) qt6.wrapQtAppsHook
   ++ lib.optional withShaders jq;
@@ -303,6 +331,7 @@ clangStdenv.mkDerivation (finalAttrs: {
     (lib.cmakeBool "MAKO_INSTALL_XDG_FILES" (!layers32Only))
     (lib.cmakeBool "MAKO_REQUIRE_NATIVE_PACKAGE_HEADERS" true)
     (lib.cmakeFeature "MAKO_VULKAN_HEADERS_INCLUDE_DIR" "${vulkan-headers}/include")
+    (lib.cmakeFeature "MAKO_LSFG_FP16_TOOLS_SOURCE" "${src}/lsfg-fp16-tools")
   ]
   ++ (
     if layers32Only then
