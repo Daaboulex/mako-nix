@@ -85,6 +85,18 @@ To leave out the 32-bit layers, and with them every 32-bit build, when no
 }
 ```
 
+To leave out the converter that gives the Lossless Scaling models FP16, and
+with it the build of SPIRV-Tools, when you use MAKO FG only:
+
+```nix
+{
+  environment.systemPackages = [ (pkgs.mako-renderer.override { withLsfgFp16 = false; }) ];
+}
+```
+
+Without it, a Lossless Scaling model that has no FP16 shaders of its own, LSFG
+4.0 among them, does not run while Allow FP16 is on in `mako-ui`.
+
 To try the programs without installing:
 
 ```bash

@@ -43,7 +43,11 @@
           packages.mako-renderer = pkgsAllowingOnlyMakoRendererUnfree.mako-renderer;
           packages.default = self'.packages.mako-renderer;
 
-          checks = self'.packages.mako-renderer.tests;
+          checks = self'.packages.mako-renderer.tests // {
+            builds-without-lsfg-fp16 =
+              (self'.packages.mako-renderer.override { withLsfgFp16 = false; })
+              .tests.fp16-converter-built-when-asked-for;
+          };
 
           apps.mako-ui = {
             type = "app";

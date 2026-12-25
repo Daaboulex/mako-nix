@@ -19,6 +19,7 @@
   vulkan-headers,
   vulkan-tools,
   withLayer32,
+  withLsfgFp16,
   withMakoFg,
   withShaders,
 }:
@@ -290,6 +291,17 @@ in
     touch "$out"
   '';
 
+  fp16-converter-built-when-asked-for =
+    runCommand "mako-renderer-fp16-converter-built-when-asked-for" { }
+      ''
+        licence=${mako-renderer}/share/doc/mako-render/spirv-tools/LICENSE
+        built=false
+        if [ -e "$licence" ]; then built=true; fi
+        [ "$built" = ${lib.boolToString withLsfgFp16} ] \
+          || { echo "withLsfgFp16 is ${lib.boolToString withLsfgFp16}, and SPIRV-Tools' licence, which upstream installs with the converter, says built: $built"; exit 1; }
+        touch "$out"
+      '';
+
   loader-loads-layers =
     runCommand "mako-renderer-loader-loads-layers" { nativeBuildInputs = [ vulkan-tools ]; }
       ''
@@ -529,7 +541,7 @@ in
         $CXX -std=c++20 -DMAKO_FG=1 -I ${vulkan-headers}/include \
           -I "$engine/mako-backend/src" -I "$engine/mako-backend/include" -I "$engine/mako-common/include" \
           ${./tests/start-mako-fg-host.cpp} ${layers32}/lib32/libmako-backend.a ${layers32}/lib32/libmako-common.a \
-          ${layers32}/lib32/libSPIRV-Tools-opt.a ${layers32}/lib32/libSPIRV-Tools.a \
+          ${lib.optionalString withLsfgFp16 "${layers32}/lib32/libSPIRV-Tools-opt.a ${layers32}/lib32/libSPIRV-Tools.a"} \
           -ldl -pthread -o start-mako-fg-host
         class=$(od -An -t u1 -j 4 -N 1 start-mako-fg-host)
         [ "''${class// /}" = 1 ] || { echo "the program built from the 32-bit layer's MAKO FG code is not a 32-bit program"; exit 1; }

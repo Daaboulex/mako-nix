@@ -31,6 +31,7 @@
   withMakoFg ? clangStdenv.hostPlatform.isx86_64,
   withLayer32 ? clangStdenv.hostPlatform.isx86_64,
   withShaders ? !layers32Only,
+  withLsfgFp16 ? true,
   layers32Only ? false,
   sourcePatches ? [ ],
   makoFgHostLauncher ? null,
@@ -116,7 +117,7 @@ let
     "bin/mako-ui"
   ];
   layers32 = pkgsi686Linux.callPackage ./package.nix {
-    inherit sourcePatches vulkan-headers;
+    inherit sourcePatches vulkan-headers withLsfgFp16;
     layers32Only = true;
     withLayer32 = false;
     withMakoFg = false;
@@ -335,8 +336,11 @@ clangStdenv.mkDerivation (finalAttrs: {
     (lib.cmakeBool "MAKO_INSTALL_XDG_FILES" (!layers32Only))
     (lib.cmakeBool "MAKO_REQUIRE_NATIVE_PACKAGE_HEADERS" true)
     (lib.cmakeFeature "MAKO_VULKAN_HEADERS_INCLUDE_DIR" "${vulkan-headers}/include")
-    (lib.cmakeFeature "MAKO_LSFG_FP16_TOOLS_SOURCE" "${src}/lsfg-fp16-tools")
+    (lib.cmakeBool "MAKO_LSFG_FP16_CONVERSION" withLsfgFp16)
   ]
+  ++ lib.optional withLsfgFp16 (
+    lib.cmakeFeature "MAKO_LSFG_FP16_TOOLS_SOURCE" "${src}/lsfg-fp16-tools"
+  )
   ++ (
     if layers32Only then
       [
@@ -417,7 +421,7 @@ clangStdenv.mkDerivation (finalAttrs: {
 
   postInstall =
     if layers32Only then
-      ''
+      lib.optionalString withLsfgFp16 ''
         install -Dm644 -t "$out/lib32" ${lib.escapeShellArgs optimizerArchivesTheBackendLinks}
       ''
     else
@@ -469,6 +473,7 @@ clangStdenv.mkDerivation (finalAttrs: {
           upstreamReleaseFilesLeftOut
           vulkan-headers
           withLayer32
+          withLsfgFp16
           withMakoFg
           withShaders
           ;
