@@ -488,10 +488,10 @@ clangStdenv.mkDerivation (finalAttrs: {
       Windows games run through Wine or Proton. It generates extra frames with
       MAKO FG or with the Lossless Scaling model, and scales the image with
       MAKO Scaler or LS1. The package holds the two layers, mako-launch,
-      mako-cli and the Qt configuration program mako-ui. On x86_64-linux it
-      also holds the layers for 32-bit games, upstream's vkBasalt fork built
-      from source for the Shaders feature, and the prebuilt MAKO FG program
-      and model, unmodified.
+      mako-cli, the Qt configuration program mako-ui, and upstream's
+      vkBasalt fork built from source for the Shaders feature. On
+      x86_64-linux it also holds the layers for 32-bit games and the
+      prebuilt MAKO FG program and model, unmodified.
     '';
     homepage = "https://github.com/eugeniosegala/MAKO";
     changelog = "https://github.com/eugeniosegala/MAKO/releases/tag/${tag}";

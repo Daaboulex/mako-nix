@@ -30,6 +30,8 @@ come from the packaging standard, and travel with the package as
 | `scripts-as-upstream` | Every script in `bin/` is named in `installedScripts` in [package.nix](../package.nix), starts with an interpreter in the store, and is upstream's file, with the package's source patches, below that line apart from the store paths named there; the Remote Play modules are upstream's apart from the store paths `remotePlayModules` names |
 | `scripts-without-path` | `mako-launch`, `mako-diagnostics`, `mako-vrr-lease` and `mako-remote-play` run with nothing on `PATH`; on `x86_64-linux` this includes `mako-launch` reading a MangoHud `fps_limit` |
 | `remote-play-runs-without-a-host` | The Remote Play module names its loader, libraries and Python in the store, and they run with an empty environment where no host Python or library directory exists |
+| `fp16-converter-built-when-asked-for` | The package installs the licence of SPIRV-Tools, which upstream installs with the FP16 converter, exactly when `withLsfgFp16` is on |
+| `builds-without-lsfg-fp16` | The package builds with `withLsfgFp16` off, and the check above holds for that build |
 | `layers32-build-without-qt` | No 32-bit Qt reaches the build of the 32-bit layers, which build without `mako-ui` |
 | `mako-fg-unmodified` | The installed MAKO FG program and model equal the downloaded release, and its licence and notices are installed |
 | `mako-fg-host-libraries` | Every library `mako-fg-host` declares, and the Vulkan loader it opens, is in the library path it is started with |

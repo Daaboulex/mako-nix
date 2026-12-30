@@ -182,5 +182,5 @@ the model is CC BY-NC 4.0, and the program may be passed on unmodified, free
 of charge and for non-commercial use only. MAKO's
 [fork of vkBasalt](https://github.com/eugeniosegala/vkBasalt) is Zlib, with
 its ReShade effect compiler under BSD-3-Clause. The package states each
-licence of what it holds: all five on `x86_64-linux`, GPL-3.0-or-later alone
-on `aarch64-linux`.
+licence of what it holds: all five on `x86_64-linux`, and on `aarch64-linux`,
+which has no MAKO FG, the three free ones.

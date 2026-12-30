@@ -14,11 +14,6 @@
       "file": "package.nix"
     }
   ],
-  "verify": {
-    "binary": null,
-    "args": null,
-    "check": "elf"
-  },
   "description": "MAKO Renderer packaged for NixOS - Vulkan frame generation and scaling layer with its CLI and Qt6 UI",
   "topics": [
     "nix",
