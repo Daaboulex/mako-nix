@@ -1,10 +1,11 @@
 {
+  lib,
   fetchgit,
   jq,
   runCommand,
 }:
 let
-  version = "1.34";
+  inherit (lib.importJSON ./mako-fg.json) version hash;
   release = fetchgit {
     url = "https://huggingface.co/eugeniosegala/MAKO-FG";
     tag = "V${version}";
@@ -13,7 +14,7 @@ let
       "model"
       "runtime/x64/bin"
     ];
-    hash = "sha256-nkIRUp3VMqw/VqRR4nRrlaZUURIJvqpedSKQ3mrHI/0=";
+    inherit hash;
   };
 in
 runCommand "mako-fg-releases-${version}"

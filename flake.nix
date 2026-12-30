@@ -28,11 +28,13 @@
       perSystem =
         {
           lib,
+          pkgs,
           system,
           self',
           ...
         }:
         let
+          makoFg = (pkgs.callPackage ./mako-fg.nix { }).release;
           pkgsAllowingOnlyMakoRendererUnfree = import inputs.nixpkgs {
             inherit system;
             config.allowUnfreePredicate = pkg: lib.getName pkg == "mako-renderer";
@@ -60,6 +62,25 @@
             meta.description = "Validate, benchmark and inspect MAKO Renderer from the command line";
           };
           apps.default = self'.apps.mako-ui;
+          apps.after-lock-update = {
+            type = "app";
+            program = lib.getExe (
+              pkgs.writeShellApplication {
+                name = "sync-mako-fg-pin";
+                runtimeInputs = [
+                  pkgs.gitMinimal
+                  pkgs.jq
+                  pkgs.nix-prefetch-git
+                ];
+                runtimeEnv = {
+                  URL = makoFg.url;
+                  SPARSE_CHECKOUT = lib.concatLines makoFg.sparseCheckout;
+                };
+                text = builtins.readFile ./scripts/sync-mako-fg-pin.sh;
+              }
+            );
+            meta.description = "Point mako-fg.json at the newest MAKO FG release";
+          };
         };
 
       flake.overlays =

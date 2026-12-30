@@ -63,10 +63,10 @@ the fork with it.
 
 MAKO FG is a separate download from
 [Hugging Face](https://huggingface.co/eugeniosegala/MAKO-FG), pinned by version
-and hash in [mako-fg.nix](../mako-fg.nix). The workflow does not move it. When
-a Renderer release needs a newer MAKO FG, `mako-fg-host-starts` fails the
-update and names both protocol versions; the version and hash in that file are
-then changed by hand.
+and hash in [mako-fg.json](../mako-fg.json). The weekly Maintenance run points
+that file at the newest release with `nix run .#after-lock-update` and builds
+every check on it. When the Renderer and MAKO FG speak different protocol
+versions, `mako-fg-host-starts` fails and names both.
 
 ## Temporary differences from nixpkgs
 
