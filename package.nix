@@ -27,6 +27,7 @@
   vulkan-loader,
   wayland,
   xorgproto,
+  xprop,
   mako-fg ? callPackage ./mako-fg.nix { },
   withMakoFg ? clangStdenv.hostPlatform.isx86_64,
   withLayer32 ? clangStdenv.hostPlatform.isx86_64,
@@ -141,6 +142,7 @@ let
     "share/mako-render/vulkan/implicit_layer.d"
     "share/mako-render/vulkan/spatial_scaling.d"
   ];
+  pathForFlatpakGames = "/run/current-system/sw/bin:/usr/bin:/bin";
   installedScripts = {
     mako-diagnostics = {
       source = "scripts/mako-diagnostics";
@@ -168,7 +170,12 @@ let
     };
     mako-vrr-lease = {
       source = "engine/scripts/mako-vrr-lease";
-      fromTheStore = { };
+      fromTheStore = {
+        "POLL_SECONDS = 1.0" = ''
+          os.environ["PATH"] = os.environ.get("PATH", "/usr/bin:/bin") + ":${xprop}/bin"
+          POLL_SECONDS = 1.0'';
+        "\"PATH\": \"/usr/bin:/bin\"" = "\"PATH\": \"${pathForFlatpakGames}\"";
+      };
     };
   };
   remotePlayModules =
@@ -247,6 +254,8 @@ let
       };
   upstreamTestsNotRunPattern = lib.concatStringsSep "|" (lib.attrNames upstreamTestsNotRun);
   upstreamTestFixturesFromTheStore = {
+    "engine/scripts/test-mako-vrr-lease.py"."environment[\"PATH\"], \"/usr/bin:/bin\"" =
+      "environment[\"PATH\"], \"${pathForFlatpakGames}\"";
     "engine/scripts/test-mako-launch.sh"."#!/usr/bin/env bash" = "#!${bash}/bin/bash";
     "engine/scripts/test-mako-installer.sh" = {
       "#!/usr/bin/env bash" = "#!${bash}/bin/bash";

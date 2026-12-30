@@ -10,6 +10,7 @@
   mako-renderer,
   mesa,
   patchelf,
+  python3,
   pkgsi686Linux,
   remotePlayModules,
   runCommand,
@@ -242,6 +243,14 @@ in
           || { echo "$answer"; echo "with nothing on PATH, mako-vrr-lease failed"; exit 1; }
         grep -q 'decision=gamescope-display-unavailable' <<<"$answer" \
           || { echo "$answer"; echo "with nothing on PATH, mako-vrr-lease did not decide"; exit 1; }
+        ${python3.interpreter} -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' \
+          "$XDG_RUNTIME_DIR/gamescope-0"
+        mkdir "$TMPDIR/session"
+        ln -s ${coreutils}/bin/true "$TMPDIR/session/gamescopectl"
+        answer=$(GAMESCOPE_WAYLAND_DISPLAY=gamescope-0 PATH="$TMPDIR/session" \
+          "$bin/mako-vrr-lease" --start $$ token 2>&1) || true
+        grep -q 'systemd-run is missing' <<<"$answer" \
+          || { echo "$answer"; echo "in a Gamescope session without xprop, mako-vrr-lease did not get as far as systemd-run"; exit 1; }
 
         status=0
         answer=$(without_path "$bin/mako-remote-play" status 2>"$TMPDIR/remote-play.err") || status=$?

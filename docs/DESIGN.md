@@ -53,9 +53,12 @@ there.
 
 The rest stays with the session on purpose. `mako-launch` starts the game
 command the caller gives it. `mako-vrr-lease` looks for `gamescopectl`,
-`xprop`, `systemd-run` and `systemctl` and reports the Gamescope VRR override
-as unavailable without them; they have to be the ones of the running
-Gamescope and systemd.
+`systemd-run` and `systemctl` and reports the Gamescope VRR override as
+unavailable without them; they have to be the ones of the running Gamescope
+and systemd. For a Flatpak game upstream looks for them in `/usr/bin` and
+`/bin` alone, and the package puts NixOS's `/run/current-system/sw/bin`
+before those two. `xprop` only reads and sets a window property, so it comes
+from the store.
 
 `mako-remote-play` replaces Steam's streaming client with a Python script
 and first checks that its Python runs. Upstream names the system's
