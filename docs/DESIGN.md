@@ -98,7 +98,9 @@ have, `/usr/bin/env`, `/bin/bash`, `/usr/bin/mv` or `/usr/bin/python3`, or
 set `PATH` to `/usr/bin:/bin`. Before configuring, the build rewrites those
 paths in the tests and their fixtures to the store's programs, listed in
 `upstreamTestFixturesFromTheStore` in [package.nix](../package.nix), and
-gives the scripts the tests run store interpreters. A test that still fails
+gives the scripts the tests run store interpreters. The same list corrects one
+line of the Arch packaging test, which failed at random where `grep` quit
+before `tar` had written its last line. A test that still fails
 after that is left out, named in `upstreamTestsNotRun` with how it failed;
 the build fails when upstream no longer registers a test named there.
 

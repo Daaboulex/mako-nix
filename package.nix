@@ -231,10 +231,7 @@ let
     "share/mako-render/mako_remote_play/libmako-remote-play-sdr.so" =
       "upstream builds the native Remote Play helper for x86_64 only";
   };
-  upstreamTestsNotRun = {
-    arch-package-contract = "run with its paths rewritten, it stops where it pipes the listing of tar -tf into a grep that quits at its first match: under pipefail tar then fails writing the rest, and so does the pipeline";
-  }
-  // (
+  upstreamTestsNotRun =
     if clangStdenv.hostPlatform.isx86_64 then
       let
         startsOnTheSystemLinker = "its first assertion, in gameLinkers, needs the test program itself to run on /lib64/ld-linux-x86-64.so.2, the linker the Renderer compares a game's with; a program built here runs on the store's linker, so the Renderer starts mako-fg-host through that linker, as designed, and the assertion fails whatever path the test is given";
@@ -247,8 +244,7 @@ let
       {
         remote-play-command = "run with its paths rewritten, it fails with \"Native x86_64 Steam streaming client is unavailable\": Remote Play takes only an x86_64 Steam client, and the test installs the build's Python, here an aarch64 program, as that client";
         standalone-mangohud = "run with its paths rewritten, it fails with {'available': False}: mako-launch looks for MangoHud manifests only when platform.machine() is x86_64, and the test expects them found";
-      }
-  );
+      };
   upstreamTestsNotRunPattern = lib.concatStringsSep "|" (lib.attrNames upstreamTestsNotRun);
   upstreamTestFixturesFromTheStore = {
     "engine/scripts/test-mako-launch.sh"."#!/usr/bin/env bash" = "#!${bash}/bin/bash";
@@ -261,6 +257,8 @@ let
     "engine/dist/arch/test-package-contract.sh" = {
       "#!/usr/bin/env bash" = "#!${bash}/bin/bash";
       "PATH=\"$fake_tools:/usr/bin:/bin\"" = "PATH=\"$fake_tools:$PATH\"";
+      # why: under pipefail a grep that quits at its match fails the test whenever tar still has a line to write
+      "grep -Fqx usr/bin/mako-launch" = "grep -Fx usr/bin/mako-launch >/dev/null";
     };
     "engine/scripts/test-mako-launch-mangohud.py" = {
       "\"PATH\": \"/usr/bin:/bin\"" = "\"PATH\": \"${coreutils}/bin:${bash}/bin\"";
