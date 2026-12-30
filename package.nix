@@ -142,7 +142,6 @@ let
     "share/mako-render/vulkan/implicit_layer.d"
     "share/mako-render/vulkan/spatial_scaling.d"
   ];
-  pathForFlatpakGames = "/run/current-system/sw/bin:/usr/bin:/bin";
   installedScripts = {
     mako-diagnostics = {
       source = "scripts/mako-diagnostics";
@@ -174,7 +173,7 @@ let
         "POLL_SECONDS = 1.0" = ''
           os.environ["PATH"] = os.environ.get("PATH", "/usr/bin:/bin") + ":${xprop}/bin"
           POLL_SECONDS = 1.0'';
-        "\"PATH\": \"/usr/bin:/bin\"" = "\"PATH\": \"${pathForFlatpakGames}\"";
+        "\"PATH\": \"/usr/bin:/bin\"" = "\"PATH\": os.environ[\"PATH\"]";
       };
     };
   };
@@ -255,7 +254,7 @@ let
   upstreamTestsNotRunPattern = lib.concatStringsSep "|" (lib.attrNames upstreamTestsNotRun);
   upstreamTestFixturesFromTheStore = {
     "engine/scripts/test-mako-vrr-lease.py"."environment[\"PATH\"], \"/usr/bin:/bin\"" =
-      "environment[\"PATH\"], \"${pathForFlatpakGames}\"";
+      "environment[\"PATH\"], os.environ[\"PATH\"]";
     "engine/scripts/test-mako-launch.sh"."#!/usr/bin/env bash" = "#!${bash}/bin/bash";
     "engine/scripts/test-mako-installer.sh" = {
       "#!/usr/bin/env bash" = "#!${bash}/bin/bash";
