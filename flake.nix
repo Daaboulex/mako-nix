@@ -49,6 +49,11 @@
             builds-without-lsfg-fp16 =
               (self'.packages.mako-renderer.override { withLsfgFp16 = false; })
               .tests.fp16-converter-built-when-asked-for;
+            gui-starts-bare = inputs.std.lib.guiStartsBare {
+              inherit pkgs;
+              app = self'.packages.mako-renderer;
+              absent = { };
+            };
           };
 
           apps.mako-ui = {

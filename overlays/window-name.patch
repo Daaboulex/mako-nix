@@ -1,0 +1,10 @@
+--- a/engine/mako-ui/src/main.cpp
++++ b/engine/mako-ui/src/main.cpp
+@@ -24,6 +24,7 @@
+     QGuiApplication::setOrganizationName("MAKO");
+     QGuiApplication::setOrganizationDomain("io.github.eugeniosegala");
+     QGuiApplication::setApplicationName("mako-ui");
++    QGuiApplication::setDesktopFileName("io.github.eugeniosegala.mako");
+     QGuiApplication::setApplicationDisplayName("MAKO Renderer");
+     QGuiApplication::setApplicationVersion(QStringLiteral(MAKO_BUILD_VERSION));
+ 
