@@ -248,7 +248,7 @@ in
         mkdir "$TMPDIR/session"
         ln -s ${coreutils}/bin/true "$TMPDIR/session/gamescopectl"
         answer=$(GAMESCOPE_WAYLAND_DISPLAY=gamescope-0 PATH="$TMPDIR/session" \
-          "$bin/mako-vrr-lease" --start $$ token 2>&1) || true
+          "$bin/mako-vrr-lease" --start $$ 1 2>&1) || true
         grep -q 'systemd-run is missing' <<<"$answer" \
           || { echo "$answer"; echo "in a Gamescope session without xprop, mako-vrr-lease did not get as far as systemd-run"; exit 1; }
 
