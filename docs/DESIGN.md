@@ -91,7 +91,9 @@ not a plain build input: as a build input they would be searched after Qt's.
 The build runs upstream's CTest suite, as upstream's own CI runs it on a
 machine without a GPU: most of it tests the Renderer's own code against
 fakes, and the rest checks upstream's scripts and generated files. It runs
-one test at a time, as upstream's CI does.
+one test at a time, as upstream's CI does. A test that fails gets two more
+tries: about a dozen of them give a worker a few seconds of real time, which a
+busy builder does not always have. One that fails three times stops the build.
 
 Some tests start programs at fixed system paths the build sandbox does not
 have, `/usr/bin/env`, `/bin/bash`, `/usr/bin/mv` or `/usr/bin/python3`, or

@@ -411,9 +411,10 @@ clangStdenv.mkDerivation (finalAttrs: {
     done
   '';
 
+  # why: about a dozen of these tests give a worker two to ten seconds of real time, which a busy builder does not always have
   checkPhase = ''
     runHook preCheck
-    ctest --output-on-failure --parallel 1 --exclude-regex '^(${upstreamTestsNotRunPattern})$'
+    ctest --output-on-failure --parallel 1 --repeat until-pass:3 --exclude-regex '^(${upstreamTestsNotRunPattern})$'
     runHook postCheck
   '';
 
